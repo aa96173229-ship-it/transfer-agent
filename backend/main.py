@@ -1,3 +1,4 @@
+import time
 import os
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -6,6 +7,7 @@ from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 
+
 load_dotenv()
 
 app = FastAPI()
@@ -13,7 +15,7 @@ app = FastAPI()
 # 設定 CORS 白名單：允許你的 Vercel 正式網址與本地開發網址
 origins = [
     "http://localhost:5173",
-    "https://你的Vercel網址.vercel.app",
+    "https://transfer-agent-steel.vercel.app/",
 ]
 
 app.add_middleware(
@@ -44,14 +46,27 @@ def read_root():
 
 @app.post("/api/chat")
 def chat(req: ChatRequest):
-    try:
-        response = client.models.generate_content(
-            model="gemini-2.5-flash",
-            contents=req.message,
-            config=types.GenerateContentConfig(
-                system_instruction=SYSTEM_INSTRUCTION,
-            ),
-        )
-        return {"reply": response.text}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    for attempt in range(2):  # 最多嘗試 2 次
+        try:
+            response = client.models.generate_content(
+                model="gemini-3.5-flash-lite",
+                contents=req.message,
+                config=types.GenerateContentConfig(
+                    system_instruction=SYSTEM_INSTRUCTION,
+                ),
+            )
+            return {"reply": response.text}
+        except Exception as e:
+            error_msg = str(e)
+            print(f"第 {attempt + 1} 次嘗試失敗：", error_msg, flush=True)
+
+            # 如果遇到 503 塞車，且是第一次失敗，等 2 秒自動重試
+            if ("503" in error_msg or "UNAVAILABLE" in error_msg) and attempt == 0:
+                time.sleep(2)
+                continue
+
+            if "429" in error_msg or "RESOURCE_EXHAUSTED" in error_msg:
+                raise HTTPException(status_code=429, detail="請求太頻繁，請等 1 分鐘後再試。")
+            if "503" in error_msg or "UNAVAILABLE" in error_msg:
+                raise HTTPException(status_code=503, detail="AI 伺服器目前尖峰壅塞，請稍後再試一次。")
+            raise HTTPException(status_code=500, detail=error_msg)
