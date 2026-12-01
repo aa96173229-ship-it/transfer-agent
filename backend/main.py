@@ -20,7 +20,10 @@ origins = [
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=origins,
+    allow_origins=[
+        "http://localhost:5173",
+    ],
+    allow_origin_regex=r"https://.*\.vercel\.app",  # 允許所有 Vercel 正式與預覽網址
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
