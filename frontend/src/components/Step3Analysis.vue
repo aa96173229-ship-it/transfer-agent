@@ -100,15 +100,28 @@ onMounted(() => {
   fetchAiAnalysis()
 })
 
+const linkifyText = (raw) => {
+  if (!raw) return ''
+  const escaped = String(raw)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+  return escaped.replace(
+    /(https?:\/\/[^\s<）)]+)/g,
+    '<a href="$1" target="_blank" rel="noopener noreferrer" class="source-anchor">$1</a>'
+  )
+}
+
 // 當第 1、2 頁的關鍵設定改變時，自動重新向 AI 取得最新判斷
 watch(
   () => [
+    userContext.profile.currentDept,
     userContext.profile.targetDept,
     JSON.stringify(userContext.profile.targetDepts || []),
     userContext.profile.transferMode,
     userContext.profile.grade,
     userContext.profile.completedCredits,
-    userContext.transcript?.courses?.length
+    JSON.stringify(userContext.transcript?.stats || {})
   ],
   () => {
     fetchAiAnalysis()
@@ -212,7 +225,16 @@ watch(
               :key="cIdx"
               class="citation-item"
             >
-              <span class="cite-title">{{ cite.title }}</span>
+              <a
+              v-if="cite.url"
+              :href="cite.url"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="cite-title"
+            >
+              {{ cite.title }}
+            </a>
+            <span v-else class="cite-title">{{ cite.title }}</span>
               <span class="cite-meta">{{ cite.meta }}</span>
               <span v-if="cite.summary" class="cite-badge">依公告摘要</span>
             </div>
@@ -263,7 +285,11 @@ watch(
           >
             {{ line }}
           </p>
-          <div v-if="block.source" class="history-source">{{ block.source }}</div>
+          <div
+            v-if="block.source"
+            class="history-source"
+            v-html="linkifyText(block.source)"
+          />
         </div>
       </template>
 
@@ -341,6 +367,16 @@ watch(
 </template>
 
 <style scoped>
+
+a.cite-title {
+  text-decoration: underline;
+}
+
+.history-source :deep(.source-anchor) {
+  color: #60a5fa;
+  text-decoration: underline;
+  word-break: break-all;
+}
 .step3-wrapper {
   display: flex;
   flex-direction: column;
