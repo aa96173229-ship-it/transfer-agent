@@ -2,6 +2,8 @@
 import { ref, computed, watch } from 'vue'
 import { userContext } from '../stores/userContext' // 若路徑不同請微調
 
+const emit = defineEmits(['next'])
+
 const props = defineProps({
   apiUrl: { type: String, required: true },
   isBackendConnected: { type: Boolean, default: false }
@@ -325,6 +327,13 @@ watch(
         </div>
       </div>
     </div>
+
+    <!-- 底部導覽按鈕 -->
+    <div class="step-actions">
+      <button type="button" class="btn-next" @click="emit('next')">
+        下一步
+      </button>
+    </div>
   </section>
 </template>
 
@@ -642,5 +651,27 @@ watch(
 
 .danger {
   color: #f87171 !important;
+}
+
+.step-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 20px;
+}
+
+.btn-next {
+  padding: 12px 26px;
+  border-radius: 10px;
+  border: none;
+  background: #7dd3fc;
+  color: #0f172a;
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+
+.btn-next:hover {
+  opacity: 0.9;
 }
 </style>
