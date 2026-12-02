@@ -87,7 +87,11 @@ onMounted(async () => {
 
       <!-- 主要內容區（切換五個元件） -->
       <main class="content-area">
-        <Step1Profile v-if="activeTab === 1" v-model="transcriptText" />
+        <Step1Profile
+          v-if="activeTab === 1"
+          :api-url="API_URL"
+          :is-backend-connected="isBackendConnected"
+        />
         <Step2TargetDept v-else-if="activeTab === 2" v-model="targetDept" />
         <Step3Analysis v-else-if="activeTab === 3" :target-dept="targetDept" />
         <Step4Documents v-else-if="activeTab === 4" :target-dept="targetDept" />
@@ -106,6 +110,7 @@ onMounted(async () => {
 <style scoped>
 .page-wrapper {
   min-height: 100vh;
+  min-width: 100vw;
   background-color: #0b111b;
   color: #e2e8f0;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
