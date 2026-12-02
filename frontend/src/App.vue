@@ -100,7 +100,13 @@ onMounted(async () => {
           @prev="activeTab = 1"
           @next="activeTab = 3"
         />
-        <Step3Analysis v-else-if="activeTab === 3" :target-dept="targetDept" />
+        <Step3Analysis
+          v-else-if="activeTab === 3"
+          :target-dept="targetDept"
+          :api-url="API_URL"
+          @prev="activeTab = 2"
+          @next="activeTab = 4"
+        />
         <Step4Documents v-else-if="activeTab === 4" :target-dept="targetDept" />
         <Step5AskRules v-else-if="activeTab === 5" :api-url="API_URL" />
 
