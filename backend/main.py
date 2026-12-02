@@ -338,3 +338,143 @@ def analyze_pathway(req: AnalyzeRequest):
                 time.sleep(2)
                 continue
             raise HTTPException(status_code=500, detail=f"AI 分析失敗：{error_msg}")
+
+
+class DocumentsRequest(BaseModel):
+    user_context: Optional[Dict[str, Any]] = None
+
+@app.post("/api/documents")
+def get_required_documents(req: DocumentsRequest):
+    ctx = req.user_context or {}
+    p = ctx.get("profile") or {}
+    user_context_text = format_user_context(ctx)
+
+    current_dept = p.get("currentDept") or "原學系"
+    target_depts = p.get("targetDepts") or []
+    if not target_depts and p.get("targetDept"):
+        target_depts = [d.strip() for d in str(p.get("targetDept")).split("、") if d.strip()]
+    if not target_depts:
+        target_depts = ["資訊工程學系"]
+
+    raw_mode = p.get("transferMode", "transfer")
+    mode_text = MODE_LABELS.get(raw_mode, "完全轉到目標系（轉系）")
+
+    # 針對目標科系與管道檢索「備審資料、申請表、核章、聯絡方式」
+    rag_chunks = []
+    if raw_mode == "interdisciplinary":
+        rag_chunks.append(search_knowledge("校學士 跨領域學分學程 申請表 學習計畫書 審查資料 聯絡方式", top_k=5))
+    for dept in target_depts:
+        rag_chunks.append(search_knowledge(f"{dept} {mode_text} 備審資料 申請表 成績單 審查資料 核章", top_k=5))
+        rag_chunks.append(search_knowledge(f"{dept} 系辦 電話 信箱 網站 聯絡方式 註冊組", top_k=3))
+
+    retrieved_docs = "\n\n".join(dict.fromkeys(rag_chunks))
+
+    expected_keys = (
+        ["校學士／跨領域學分學程"] + target_depts
+        if raw_mode == "interdisciplinary"
+        else target_depts
+    )
+    keys_json = json.dumps(expected_keys, ensure_ascii=False)
+
+    print("=== [Documents] 餵給 AI 的背景 ===\n", user_context_text, flush=True)
+
+    prompt = f"""
+你是一位大學轉系與跨領域申請文件整理助手。請嚴格根據【使用者目前背景】與【資料庫參考條文】，為使用者整理「需要準備的備審資料清單」與「系辦聯絡方式」，並只輸出合法的 JSON（不要加 markdown 標記）。
+
+【嚴格遵守規則】
+1. `departments_data` 必須包含以下所有 Key：{keys_json}。
+2. 每個 Key 底下的 `sections` 代表申請管道分類（例如 `"轉系"`、`"輔系／雙主修"` 或 `"校學士／跨領域學分學程"`），請優先列出使用者選擇的管道（目前為：{mode_text}）。
+3. 每一項 `items` 必須包含：
+   - `id`：唯一字串（如 `"doc-1"`）
+   - `title`：文件名稱。若涉及原學系核章，請直接帶入使用者的目前科系「{current_dept}」（例如：`轉入系、轉出系（{current_dept}）核章`）。
+   - `badgeType`：只能填 `"summary"`（條文摘要整理）、`"suggestion"`（非官方強制，但有助審查的建議文件）或 `"none"`（一般官方規定文件）。
+   - `badgeText`：若 `badgeType` 為 `"summary"` 填 `"依公告摘要"`；為 `"suggestion"` 填 `"建議（非官方要求）"`；為 `"none"` 填 `""`。
+   - `description`：說明內容、繳交方式、頁數限制或成績門檻提醒。
+   - `sourceTitle`：出處法規或公告名稱（嚴格依據【資料庫參考條文】；若為非官方建議可填 `""`）。
+   - `sourceMeta`：文號或版本日期（如 `"(114.03.26 中大教註字第1141100155號)"`，若無則填 `""`）。
+4. `contact`（系辦聯絡卡片）：只能填寫【資料庫參考條文】中明確出現的電話、分機與信箱；**若資料庫中查無該系分機或信箱，請直接填 `"資料庫未收錄，請至該系官網確認"`，嚴禁自行猜測或編造號碼與 Email**。
+5. `registrar_contact`（教務處註冊組卡片）：整理資料庫中出現的註冊組聯絡資訊；若無則填寫請以教務處網站公告為準。
+
+【輸出 JSON 格式範例】
+{{
+  "departments_data": {{
+    "資訊工程學系": {{
+      "shortName": "資工系",
+      "sections": [
+        {{
+          "sectionTitle": "轉系",
+          "items": [
+            {{
+              "id": "cs-1",
+              "title": "轉系所申請表（需家長或監護人簽章）",
+              "badgeType": "none",
+              "badgeText": "",
+              "description": "向註冊組洽取，或到教務處網站下載。",
+              "sourceTitle": "114學年度轉系公告・公告 說明二(2)",
+              "sourceMeta": "(114.03.26 中大教註字第1141100155號)"
+            }},
+            {{
+              "id": "cs-2",
+              "title": "轉入系、轉出系（{current_dept}）核章",
+              "badgeType": "none",
+              "badgeText": "",
+              "description": "申請表須先送轉入、轉出系所核章，再於期限內繳回註冊組。",
+              "sourceTitle": "114學年度轉系公告・公告 說明二(2)",
+              "sourceMeta": "(114.03.26 中大教註字第1141100155號)"
+            }},
+            {{
+              "id": "cs-3",
+              "title": "申請動機與修課規劃說明",
+              "badgeType": "suggestion",
+              "badgeText": "建議（非官方要求）",
+              "description": "官方未強制要求，但有助於審查委員了解你的跨領域動機與修課規劃。",
+              "sourceTitle": "",
+              "sourceMeta": ""
+            }}
+          ]
+        }}
+      ],
+      "contact": {{
+        "officeTitle": "資工系：資訊工程學系系辦",
+        "phone": "資料庫未收錄，請至該系官網確認",
+        "email": "資料庫未收錄，請至該系官網確認",
+        "websiteLabel": "系網站",
+        "sourceNote": "取自系網站頁尾與官方系所資料"
+      }}
+    }}
+  }},
+  "registrar_contact": {{
+    "officeTitle": "教務處註冊組（轉系／輔雙申請）",
+    "phone": "資料庫未收錄，請至教務處網站確認",
+    "email": "資料庫未收錄，請至教務處網站確認",
+    "sourceNote": "承辦人資訊可能異動，請以教務處網站最新公告為準"
+  }}
+}}
+
+【使用者目前背景】
+{user_context_text}
+
+【資料庫參考條文】
+{retrieved_docs}
+"""
+
+    for attempt in range(2):
+        try:
+            response = client.models.generate_content(
+                model="gemini-3.5-flash-lite",
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                ),
+            )
+            raw_text = response.text.strip()
+            if raw_text.startswith("```"):
+                raw_text = raw_text.strip("`").removeprefix("json").strip()
+            return json.loads(raw_text)
+        except Exception as e:
+            error_msg = str(e)
+            print(f"[Documents] 第 {attempt + 1} 次嘗試失敗：", error_msg, flush=True)
+            if ("503" in error_msg or "UNAVAILABLE" in error_msg) and attempt == 0:
+                time.sleep(2)
+                continue
+            raise HTTPException(status_code=500, detail=f"備審清單生成失敗：{error_msg}")
