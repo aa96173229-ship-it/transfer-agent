@@ -217,7 +217,7 @@ watch(
 
     <!-- 綠色隱私保證區塊 -->
     <div class="privacy-box">
-      <div class="privacy-title">🔒 隱私保證：你的成績資料不會被儲存，也不會外流到其他地方</div>
+      <div class="privacy-title">隱私保證：你的成績資料不會被儲存，也不會外流到其他地方</div>
       <ul>
         <li>成績單只在這次辨識時於記憶體中處理，<strong>不會存進資料庫、不會存成檔案、不會寫入紀錄</strong>，關掉頁面或重新整理就消失。</li>
         <li>本系統不會把你的成績提供給任何第三方，也不會公開到交流區。</li>
@@ -339,6 +339,11 @@ watch(
 
 <style scoped>
 /* 個人資料設定卡片樣式 */
+
+.card{
+  padding: 1rem;
+}
+
 .profile-card {
   margin-bottom: 20px;
 }
@@ -403,8 +408,8 @@ watch(
 
 .privacy-box {
   background-color: #0f291e;
-  border: 1px solid #166534;
-  border-radius: 10px;
+  /* border: 1px solid #166534; */
+  /* border-radius: 10px; */
   padding: 16px 20px;
   margin-bottom: 24px;
   font-size: 13.5px;
@@ -412,7 +417,7 @@ watch(
 }
 
 .privacy-title {
-  color: #4ade80;
+  color: #ffffff;
   font-weight: 700;
   margin-bottom: 10px;
 }

@@ -180,7 +180,7 @@ const canProceed = computed(() => selectedDepts.value.length > 0)
     <!-- 底部導覽按鈕 -->
     <div class="step-actions">
       <button type="button" class="btn-prev" @click="emit('prev')">
-        ← 上一步
+        上一步
       </button>
       <button
         type="button"
@@ -188,7 +188,7 @@ const canProceed = computed(() => selectedDepts.value.length > 0)
         :disabled="!canProceed"
         @click="emit('next')"
       >
-        開始分析 →
+        下一步
       </button>
     </div>
   </div>
