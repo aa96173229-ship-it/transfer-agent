@@ -1,0 +1,56 @@
+html, body, #app {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  background-color: #0b111b;
+}
+
+.card {
+  background-color: #111827;
+  border: 1px solid #1f2937;
+  border-radius: 14px;
+  padding: 24px;
+}
+
+.card-title {
+  margin: 0 0 8px;
+  font-size: 20px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.card-desc {
+  margin: 0 0 20px;
+  font-size: 14px;
+  color: #94a3b8;
+  line-height: 1.6;
+}
+
+.dark-textarea,
+.dark-input,
+.dark-select {
+  width: 100%;
+  background-color: #0b111b;
+  border: 1px solid #334155;
+  border-radius: 8px;
+  padding: 12px;
+  color: #f8fafc;
+  font-size: 14px;
+  box-sizing: border-box;
+}
+
+.dark-textarea:focus,
+.dark-input:focus,
+.dark-select:focus {
+  outline: none;
+  border-color: #60a5fa;
+}
+
+.placeholder-box {
+  padding: 32px;
+  border: 1px dashed #334155;
+  border-radius: 10px;
+  text-align: center;
+  color: #64748b;
+  font-size: 14px;
+}
