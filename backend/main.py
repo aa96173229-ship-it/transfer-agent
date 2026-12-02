@@ -8,6 +8,8 @@ from google import genai
 from google.genai import types
 import psycopg2
 from pgvector.psycopg2 import register_vector
+import json
+from fastapi import FastAPI, HTTPException, UploadFile, File
 
 
 load_dotenv()
@@ -111,3 +113,38 @@ def chat(req: ChatRequest):
             if "503" in error_msg or "UNAVAILABLE" in error_msg:
                 raise HTTPException(status_code=503, detail="AI 伺服器目前尖峰壅塞，請稍後再試一次。")
             raise HTTPException(status_code=500, detail=error_msg)
+
+@app.post("/api/parse-transcript")
+async def parse_transcript(file: UploadFile = File(...)):
+    # 檢查檔案大小（限制 4MB）
+    contents = await file.read()
+    if len(contents) > 4 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="檔案超過 4MB 上限")
+
+    prompt = """
+    請辨識這張大學歷年成績單圖片，將所有修課紀錄整理成 JSON 陣列。
+    嚴格遵守以下規則：
+    1. 不要輸出任何個人識別資訊（姓名、學號、身分證字號）。
+    2. 只回傳純 JSON 陣列，格式如下：
+       [{"semester": "114-1", "name": "計算機概論", "credits": 3, "score": 85}]
+    3. credits 與 score 必須為數字；若為通過/停修等無分數科目可略過。
+    """
+
+    try:
+        response = client.models.generate_content(
+            model="gemini-3.5-flash-lite",
+            contents=[
+                types.Part.from_bytes(
+                    data=contents,
+                    mime_type=file.content_type or "image/jpeg"
+                ),
+                prompt
+            ],
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json"
+            )
+        )
+        courses = json.loads(response.text)
+        return {"courses": courses}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"辨識失敗：{str(e)}")
