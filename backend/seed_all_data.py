@@ -478,9 +478,11 @@ def format_source(src_key: str, article: str = "", verified: bool = True) -> str
     s = SRC[src_key]
     status_label = "已核對官方原文" if verified else "依公告摘要"
     art_part = f"・{article}" if article else ""
+    raw_url = s.get("url", "")
+    url_part = f"，網址：{raw_url}" if (raw_url and not raw_url.lower().endswith(".pdf")) else ""
     return (
         f"出處：{s['short']}{art_part}（{s['name']}，版本：{s['version']}，"
-        f"狀態：{status_label}，網址：{s['url']}）"
+        f"狀態：{status_label}{url_part}）"
     )
 
 
