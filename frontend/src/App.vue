@@ -1,192 +1,265 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, onMounted } from 'vue'
+import Step1Profile from './components/Step1Profile.vue'
+import Step2TargetDept from './components/Step2TargetDept.vue'
+import Step3Analysis from './components/Step3Analysis.vue'
+import Step4Documents from './components/Step4Documents.vue'
+import Step5AskRules from './components/Step5AskRules.vue'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000'
 
-const userInput = ref('')
-const isLoading = ref(false)
-const messages = ref([
-  { role: 'ai', text: '哈囉！我是轉系諮詢 AI 助理，請問你想了解哪個科系的轉系資格、書審或面試準備呢？' }
-])
+const activeTab = ref(1)
+const isBackendConnected = ref(false)
+const transcriptText = ref('')
+const targetDept = ref('資訊工程學系')
 
-const sendMessage = async () => {
-  const text = userInput.value.trim()
-  if (!text || isLoading.value) return
+const steps = [
+  { id: 1, label: '個人資料' },
+  { id: 2, label: '目標科系' },
+  { id: 3, label: '分析結果' },
+  { id: 4, label: '備審資料' },
+  { id: 5, label: '問規則・系辦' },
+]
 
-  // 1. 先把使用者的訊息顯示在畫面上
-  messages.value.push({ role: 'user', text })
-  userInput.value = ''
-  isLoading.value = true
-
+onMounted(async () => {
   try {
-    // 2. 呼叫後端 FastAPI 的 /api/chat
-    const res = await fetch(`${API_URL}/api/chat`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message: text })
-    })
-
-    if (!res.ok) throw new Error(`伺服器錯誤 (${res.status})`)
-
-    const data = await res.json()
-    messages.value.push({ role: 'ai', text: data.reply })
-  } catch (err) {
-    messages.value.push({
-      role: 'ai',
-      text: `連線失敗：${err.message}。如果是第一次開啟，Render 伺服器可能正在喚醒中，請等 30 秒後再試一次！`
-    })
-  } finally {
-    isLoading.value = false
+    const res = await fetch(`${API_URL}/`)
+    if (res.ok) isBackendConnected.value = true
+  } catch {
+    isBackendConnected.value = false
   }
-}
+})
 </script>
 
 <template>
-  <div class="chat-container">
-    <header class="chat-header">
-      <h1>轉系諮詢 AI Agent</h1>
-    </header>
+  <div class="page-wrapper">
+    <div class="container">
+      <!-- 頂部標題區 -->
+      <header class="hero-header">
+        <p class="eyebrow">Microsoft × NCU AI Innovation Demo Day</p>
+        <h1 class="main-title">校園規則導航助手</h1>
+        <p class="subtitle">
+          想跨出本系？輸入你的狀況，一次比較轉系、輔系、雙主修、學分學程、校學士。每個判斷都附官方條文出處，查不到就明說查不到。
+        </p>
+      </header>
 
-    <main class="chat-box">
-      <div
-        v-for="(msg, index) in messages"
-        :key="index"
-        :class="['message', msg.role]"
-      >
-        <div class="bubble">{{ msg.text }}</div>
+      <!-- 後端連線狀態列 -->
+      <div class="status-bar">
+        <span class="status-dot" :class="{ online: isBackendConnected }"></span>
+        <span v-if="!isBackendConnected">
+          後端未連線：顯示預先算好的預設情境（資管二年級；可切換目標系），其他欄位修改不會更新結果
+        </span>
+        <span v-else>
+          後端已連線：即時串接 Neon 規則資料庫與 AI 助理
+        </span>
       </div>
 
-      <div v-if="isLoading" class="message ai">
-        <div class="bubble loading">AI 思考中...（若為首次喚醒約需 30 秒）</div>
+      <!-- 收錄範圍提示框 -->
+      <div class="notice-box">
+        收錄範圍：資訊管理學系學生 → {{ targetDept }}（Demo 範圍）。規則資料更新於 2026-12-01，條文來源皆附官方文件連結；標示「依公告摘要」者為公告內容整理，詳細以官方全文為準。
       </div>
-    </main>
 
-    <form class="input-area" @submit.prevent="sendMessage">
-      <input
-        v-model="userInput"
-        type="text"
-        placeholder="輸入你的轉系問題..."
-        :disabled="isLoading"
-      />
-      <button type="submit" :disabled="isLoading || !userInput.trim()">
-        送出
-      </button>
-    </form>
+      <!-- 步驟導覽列 + 交流區 -->
+      <nav class="nav-row">
+        <div class="step-pills">
+          <button
+            v-for="step in steps"
+            :key="step.id"
+            class="pill-btn"
+            :class="{ active: activeTab === step.id }"
+            @click="activeTab = step.id"
+          >
+            <span class="step-num">{{ step.id }}</span>
+            <span>{{ step.label }}</span>
+          </button>
+        </div>
+
+        <div class="nav-divider"></div>
+
+        <button
+          class="forum-btn"
+          :class="{ active: activeTab === 'forum' }"
+          @click="activeTab = 'forum'"
+        >
+          💬 交流區
+        </button>
+      </nav>
+
+      <!-- 主要內容區（切換五個元件） -->
+      <main class="content-area">
+        <Step1Profile v-if="activeTab === 1" v-model="transcriptText" />
+        <Step2TargetDept v-else-if="activeTab === 2" v-model="targetDept" />
+        <Step3Analysis v-else-if="activeTab === 3" :target-dept="targetDept" />
+        <Step4Documents v-else-if="activeTab === 4" :target-dept="targetDept" />
+        <Step5AskRules v-else-if="activeTab === 5" :api-url="API_URL" />
+
+        <section v-else-if="activeTab === 'forum'" class="card">
+          <h2 class="card-title">💬 跨系經驗交流區</h2>
+          <p class="card-desc">查看學長姐的轉系、雙主修準備心得與面試考古題。</p>
+          <div class="placeholder-box">交流區貼文列表區塊</div>
+        </section>
+      </main>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.chat-container {
-  max-width: 720px;
-  margin: 2rem auto;
-  height: 85vh;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  align-self: center;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  overflow: hidden;
-  font-family: system-ui, -apple-system, sans-serif;
-  background: #fff;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.06);
-
-  margin-bottom: 10rem;
+.page-wrapper {
+  min-height: 100vh;
+  background-color: #0b111b;
+  color: #e2e8f0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
+  padding: 28px 20px 60px;
+  box-sizing: border-box;
 }
 
-.chat-header {
-  background: #1e293b;
-  color: white;
-  padding: 1rem 1.5rem;
+.container {
+  max-width: 960px;
+  margin: 0 auto;
 }
 
-.chat-header h1 {
+.hero-header {
+  padding-bottom: 20px;
+  border-bottom: 1px solid #1e293b;
+}
+
+.eyebrow {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #60a5fa;
+}
+
+.main-title {
+  margin: 0 0 12px;
+  font-size: 30px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.subtitle {
   margin: 0;
-  font-size: 1.25rem;
-}
-
-.chat-box {
-  flex: 1;
-  padding: 1.5rem;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  background: #f8fafc;
-}
-
-.message {
-  display: flex;
-}
-
-.message.user {
-  justify-content: flex-end;
-}
-
-.message.ai {
-  justify-content: flex-start;
-}
-
-.bubble {
-  max-width: 80%;
-  padding: 0.75rem 1rem;
-  border-radius: 12px;
+  font-size: 15px;
   line-height: 1.6;
-  white-space: pre-wrap;
+  color: #94a3b8;
 }
 
-.message.user .bubble {
-  background: #2563eb;
-  color: white;
-  border-bottom-right-radius: 2px;
-}
-
-.message.ai .bubble {
-  background: white;
-  color: #1e293b;
-  border: 1px solid #e2e8f0;
-  border-bottom-left-radius: 2px;
-}
-
-.loading {
-  color: #64748b !important;
-  font-style: italic;
-}
-
-.input-area {
+.status-bar {
   display: flex;
-  padding: 1rem;
-  gap: 0.5rem;
-  border-top: 1px solid #e2e8f0;
-  background: white;
+  align-items: center;
+  gap: 10px;
+  margin: 18px 0;
+  font-size: 14px;
+  color: #cbd5e1;
 }
 
-.input-area input {
+.status-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background-color: #f87171;
+  flex-shrink: 0;
+}
+
+.status-dot.online {
+  background-color: #4ade80;
+}
+
+.notice-box {
+  background-color: #36250b;
+  border: 1px solid #6b4914;
+  border-radius: 10px;
+  padding: 14px 18px;
+  margin-bottom: 24px;
+  font-size: 14px;
+  line-height: 1.65;
+  color: #fbbf24;
+}
+
+.nav-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid #1e293b;
+  margin-bottom: 22px;
+}
+
+.step-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
   flex: 1;
-  padding: 0.75rem 1rem;
-  border: 1px solid #cbd5e1;
-  border-radius: 8px;
-  font-size: 1rem;
-  outline: none;
 }
 
-.input-area input:focus {
-  border-color: #2563eb;
-}
-
-.input-area button {
-  padding: 0.75rem 1.5rem;
-  background: #2563eb;
-  color: white;
-  border: none;
-  border-radius: 8px;
-  font-size: 1rem;
+.pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid #293548;
+  background-color: #131c2b;
+  color: #cbd5e1;
+  font-size: 14px;
+  font-weight: 500;
   cursor: pointer;
+  transition: all 0.15s ease;
 }
 
-.input-area button:disabled {
-  background: #94a3b8;
-  cursor: not-allowed;
+.pill-btn:hover {
+  border-color: #475569;
+  color: #f8fafc;
+}
+
+.pill-btn .step-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background-color: #1e293b;
+  color: #94a3b8;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.pill-btn.active {
+  background-color: #5ea5f9;
+  border-color: #5ea5f9;
+  color: #0b111b;
+  font-weight: 700;
+}
+
+.pill-btn.active .step-num {
+  background-color: #ffffff;
+  color: #3b82f6;
+}
+
+.nav-divider {
+  width: 1px;
+  height: 24px;
+  background-color: #334155;
+  margin: 0 4px;
+}
+
+.forum-btn {
+  padding: 8px 18px;
+  border-radius: 999px;
+  border: 1px solid #8b5cf6;
+  background-color: rgba(139, 92, 246, 0.12);
+  color: #ddd6fe;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.forum-btn:hover,
+.forum-btn.active {
+  background-color: #7c3aed;
+  color: #ffffff;
 }
 </style>
