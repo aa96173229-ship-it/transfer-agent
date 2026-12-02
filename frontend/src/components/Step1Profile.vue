@@ -9,6 +9,10 @@ const props = defineProps({
   isBackendConnected: { type: Boolean, default: false }
 })
 
+const isMultiTargetSelected = computed(() => {
+  return (userContext.profile.targetDepts || []).length > 1
+})
+
 // 個人資料設定（支援 App.vue 用 v-model:profile 同步，未傳入時會自動使用預設值）
 const profile = userContext.profile
 
@@ -24,7 +28,8 @@ const deptOptions = [
   '電機工程學系',
   '財務金融學系',
   '企業管理學系',
-  '經濟學系'
+  '經濟學系',
+  '數學系',
 ]
 
 const selectedFile = ref(null)
@@ -180,16 +185,33 @@ watch(
       </div>
 
       <div class="profile-field">
-        <label class="profile-label">目前科系</label>
+        <label class="profile-label">目前就讀科系</label>
         <select v-model="profile.currentDept" class="dark-control">
           <option v-for="d in deptOptions" :key="d" :value="d">{{ d }}</option>
         </select>
       </div>
 
       <div class="profile-field">
-        <label class="profile-label">目標學系</label>
+        <label class="profile-label">目標科系</label>
         <select v-model="profile.targetDept" class="dark-control">
-          <option v-for="d in deptOptions" :key="d" :value="d">{{ d }}</option>
+          <option value="">請選擇目標科系</option>
+
+          <!-- 若在第 2 頁複選了多個科系，動態顯示彙整選項，切回單選則自動覆蓋 -->
+          <option
+            v-if="isMultiTargetSelected"
+            :value="profile.targetDept"
+          >
+            {{ profile.targetDept }}（已於第 2 頁複選）
+          </option>
+
+          <option
+            v-for="dept in deptOptions"
+            :key="dept"
+            :value="dept"
+            :disabled="dept === profile.currentDept"
+          >
+            {{ dept }}{{ dept === profile.currentDept ? '（目前就讀，不可選）' : '' }}
+          </option>
         </select>
       </div>
 

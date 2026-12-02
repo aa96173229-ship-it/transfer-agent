@@ -1,8 +1,15 @@
 <script setup>
-import { computed, onMounted } from 'vue'
+import { computed, watch, onMounted } from 'vue'
 import { userContext } from '../stores/userContext'
 
-const emit = defineEmits(['prev', 'next'])
+const props = defineProps({
+  modelValue: {
+    type: String,
+    default: ''
+  }
+})
+
+const emit = defineEmits(['update:modelValue', 'prev', 'next'])
 
 // Demo 開放可選的三個科系
 const OPEN_DEPTS = ['數學系', '電機工程學系', '資訊工程學系']
@@ -67,19 +74,6 @@ const modeOptions = [
   }
 ]
 
-// 初始化預設狀態，確保與 userContext 雙向同步
-onMounted(() => {
-  if (!Array.isArray(userContext.profile.targetDepts)) {
-    userContext.profile.targetDepts = userContext.profile.targetDept
-      ? [userContext.profile.targetDept]
-      : ['資訊工程學系']
-  }
-  if (!userContext.profile.transferMode) {
-    userContext.profile.transferMode = 'minor_double'
-  }
-  syncTargetDeptString()
-})
-
 const currentDept = computed(() => userContext.profile.currentDept || '資訊管理學系')
 const selectedDepts = computed(() => userContext.profile.targetDepts || [])
 
@@ -91,16 +85,29 @@ const syncTargetDeptString = () => {
   userContext.profile.targetDept = (userContext.profile.targetDepts || []).join('、')
 }
 
+onMounted(() => {
+  if (!Array.isArray(userContext.profile.targetDepts)) {
+    userContext.profile.targetDepts = userContext.profile.targetDept
+      ? [userContext.profile.targetDept]
+      : []
+  }
+  if (!userContext.profile.transferMode) {
+    userContext.profile.transferMode = 'minor_double'
+  }
+  syncTargetDeptString()
+})
+
 const toggleDept = (dept) => {
   if (!isOpenDept(dept)) return
 
-  const list = userContext.profile.targetDepts
+  const list = [...(userContext.profile.targetDepts || [])]
   const idx = list.indexOf(dept)
   if (idx > -1) {
     list.splice(idx, 1)
   } else {
     list.push(dept)
   }
+  userContext.profile.targetDepts = list
   syncTargetDeptString()
 }
 
@@ -114,8 +121,17 @@ const selectedSummary = computed(() => {
 })
 
 const canProceed = computed(() => selectedDepts.value.length > 0)
-</script>
 
+watch(
+  () => userContext.profile.targetDept,
+  (val) => {
+    if (val !== props.modelValue) {
+      emit('update:modelValue', val)
+    }
+  },
+  { immediate: true }
+)
+</script>
 <template>
   <div class="step2-wrapper">
     <section class="card">

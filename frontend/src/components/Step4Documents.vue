@@ -225,7 +225,18 @@ watch(
                   <span>{{ item.description }}</span>
                   <template v-if="item.sourceTitle">
                     <span> 出處：</span>
-                    <span class="doc-source-link">{{ item.sourceTitle }}</span>
+                    <a
+                      v-if="item.sourceUrl"
+                      :href="item.sourceUrl"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="doc-source-link"
+                      @click.stop
+                    >
+                      {{ item.sourceTitle }}
+                    </a>
+                    <span v-else class="doc-source-link">{{ item.sourceTitle }}</span>
+
                     <span v-if="item.sourceMeta" class="doc-source-meta">
                       {{ item.sourceMeta }}
                     </span>
@@ -237,7 +248,6 @@ watch(
         </div>
       </template>
     </section>
-
     <!-- 區塊二：查不到或不確定？直接問系辦 -->
     <section class="card">
       <h2 class="card-title">查不到或不確定？直接問系辦</h2>
@@ -265,8 +275,19 @@ watch(
             </a>
             <span v-else>{{ currentDeptInfo?.contact?.email || '請至該系官網查詢' }}</span>
           </div>
+
           <div class="contact-note">
-            {{ currentDeptInfo?.contact?.sourceNote || '取自系網站頁尾與官方系所資料' }}
+            <span>{{ currentDeptInfo?.contact?.sourceNote || '取自系網站頁尾與官方系所資料' }}</span>
+            <a
+              v-if="currentDeptInfo?.contact?.websiteUrl"
+              :href="currentDeptInfo.contact.websiteUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="contact-link"
+              style="margin-left: 8px;"
+            >
+              系網站
+            </a>
           </div>
         </div>
 
