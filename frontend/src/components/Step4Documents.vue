@@ -1,4 +1,6 @@
 <script setup>
+import { userContext } from '../stores/userContext'
+
 defineProps({
   targetDept: {
     type: String,

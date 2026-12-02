@@ -1,5 +1,6 @@
 <script setup>
 import { ref } from 'vue'
+import { userContext } from '../stores/userContext'
 
 const props = defineProps({
   apiUrl: {
@@ -26,7 +27,14 @@ const sendMessage = async () => {
     const res = await fetch(`${props.apiUrl}/api/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message: text })
+      body: JSON.stringify({ 
+        message: text,
+        user_context: {
+          profile: userContext.profile,
+          stats: userContext.transcript.stats,
+          courses: userContext.transcript.courses
+        }
+      })
     })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     const data = await res.json()

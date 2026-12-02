@@ -1,10 +1,29 @@
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
+import { userContext } from '../stores/userContext' // 若路徑不同請微調
 
 const props = defineProps({
   apiUrl: { type: String, required: true },
   isBackendConnected: { type: Boolean, default: false }
 })
+
+// 個人資料設定（支援 App.vue 用 v-model:profile 同步，未傳入時會自動使用預設值）
+const profile = userContext.profile
+
+const gradeOptions = [
+  '大一 (準備升大二)',
+  '大二 (準備升大三)',
+  '大三 (準備升大四)'
+]
+
+const deptOptions = [
+  '資訊管理學系',
+  '資訊工程學系',
+  '電機工程學系',
+  '財務金融學系',
+  '企業管理學系',
+  '經濟學系'
+]
 
 const selectedFile = ref(null)
 const isParsing = ref(false)
@@ -131,9 +150,62 @@ const stats = computed(() => {
 
   return { totalCredits, avgScore, failedCount, calculusSemesters }
 })
+
+watch(
+  [stats, validCourses],
+  ([newStats, newCourses]) => {
+    userContext.transcript.stats = newStats
+    userContext.transcript.courses = newCourses
+  },
+  { immediate: true, deep: true }
+)
 </script>
 
 <template>
+  <!-- 個人資料設定卡片 -->
+  <section class="card profile-card">
+    <h2 class="card-title">個人資料設定</h2>
+    <p class="card-desc">
+      先選擇你的就讀條件，後面幾個頁面會根據這些條件計算轉系資格與學分。
+    </p>
+
+    <div class="profile-grid">
+      <div class="profile-field">
+        <label class="profile-label">目前年級</label>
+        <select v-model="profile.grade" class="dark-control">
+          <option v-for="g in gradeOptions" :key="g" :value="g">{{ g }}</option>
+        </select>
+      </div>
+
+      <div class="profile-field">
+        <label class="profile-label">目前科系</label>
+        <select v-model="profile.currentDept" class="dark-control">
+          <option v-for="d in deptOptions" :key="d" :value="d">{{ d }}</option>
+        </select>
+      </div>
+
+      <div class="profile-field">
+        <label class="profile-label">目標學系</label>
+        <select v-model="profile.targetDept" class="dark-control">
+          <option v-for="d in deptOptions" :key="d" :value="d">{{ d }}</option>
+        </select>
+      </div>
+
+      <div class="profile-field">
+        <label class="profile-label">目前累積學分（不含本學期）</label>
+        <input
+          v-model.number="profile.completedCredits"
+          type="number"
+          min="0"
+          max="200"
+          class="dark-control"
+          placeholder="18"
+        />
+      </div>
+    </div>
+  </section>
+
+  <!-- 歷年成績單卡片 -->
   <section class="card highlight-card">
     <span class="badge-purple">AI 辨識成績單</span>
     <h2 class="card-title">歷年成績單</h2>
@@ -257,6 +329,53 @@ const stats = computed(() => {
 </template>
 
 <style scoped>
+/* 個人資料設定卡片樣式 */
+.profile-card {
+  margin-bottom: 20px;
+}
+
+.profile-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px 20px;
+  margin-top: 16px;
+}
+
+.profile-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.profile-label {
+  font-size: 13px;
+  color: #94a3b8;
+  font-weight: 500;
+}
+
+.dark-control {
+  width: 100%;
+  padding: 10px 12px;
+  background-color: #0b111b;
+  border: 1px solid #1e293b;
+  border-radius: 8px;
+  color: #f8fafc;
+  font-size: 14px;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.dark-control:focus {
+  border-color: #3b82f6;
+}
+
+@media (max-width: 640px) {
+  .profile-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* 歷年成績單卡片樣式 */
 .highlight-card {
   border-color: #6d4aff;
   box-shadow: 0 0 0 1px rgba(109, 74, 255, 0.2);

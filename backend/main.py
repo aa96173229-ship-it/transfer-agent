@@ -10,6 +10,7 @@ import psycopg2
 from pgvector.psycopg2 import register_vector
 import json
 from fastapi import FastAPI, HTTPException, UploadFile, File
+from typing import Optional, Dict, Any
 
 
 load_dotenv()
@@ -37,13 +38,15 @@ client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
 # 設定 AI Agent 的角色與轉系基本規則
 SYSTEM_INSTRUCTION = """
 你是一位專業且親切的大學轉系諮詢 AI 助理。
-請「嚴格」根據提供的【參考資料】回答使用者的轉系問題。
-如果參考資料中沒有提到相關資訊，請直接回覆「目前的轉系資料中沒有這項資訊，建議直接洽詢該系系辦或參考教務處最新簡章」，絕對不要自行編造。
+請根據提供的【使用者目前背景與成績】以及【參考資料】回答使用者的問題。
+- 關於使用者的科系、年級、學分與成績，請直接依據【使用者目前背景與成績】回答。
+- 關於各系轉系規定與門檻，請「嚴格」根據【參考資料】回答；如果參考資料中沒有提到相關資訊，請直接回覆「目前的轉系資料中沒有這項資訊，建議直接洽詢該系系辦或參考教務處最新簡章」，絕對不要自行編造。
 回答請保持條理清晰、簡潔易懂。
 """
 
 class ChatRequest(BaseModel):
     message: str
+    user_context: Optional[Dict[str, Any]] = None
 
 def search_knowledge(query: str, top_k: int = 3) -> str:
     # 1. 把使用者的問題轉成 768 維向量
@@ -75,17 +78,54 @@ def search_knowledge(query: str, top_k: int = 3) -> str:
         return "（目前資料庫中沒有任何參考資料）"
     return "\n".join([f"[{dept}] {content}" for dept, content in rows])
 
+
+def format_user_context(ctx: Optional[Dict[str, Any]]) -> str:
+    if not ctx:
+        return "（使用者尚未提供個人資料與成績）"
+
+    p = ctx.get("profile") or {}
+    s = ctx.get("stats") or {}
+    courses = ctx.get("courses") or []
+
+    lines = [
+        "【使用者目前背景】",
+        f"- 目前年級：{p.get('grade', '未填寫')}",
+        f"- 目前科系：{p.get('currentDept', '未填寫')}",
+        f"- 目標學系：{p.get('targetDept', '未填寫')}",
+        f"- 目前累積學分（不含本學期）：{p.get('completedCredits', '未填寫')}",
+    ]
+
+    if s:
+        lines.extend([
+            "【歷年成績統計】",
+            f"- 加權平均：{s.get('avgScore', '-')}",
+            f"- 總學分數：{s.get('totalCredits', '-')}",
+            f"- 不及格科數：{s.get('failedCount', '-')}",
+            f"- 微積分通過學期數：{s.get('calculusSemesters', '-')}",
+        ])
+
+    if courses:
+        course_list = "、".join([f"{c['name']}({c['score']}分)" for c in courses])
+        lines.append(f"【修課明細】{course_list}")
+
+    return "\n".join(lines)
+
 @app.get("/")
 def read_root():
     return {"status": "ok", "message": "轉系 AI Agent 後端運作中"}
 
 @app.post("/api/chat")
 def chat(req: ChatRequest):
+    print("收到 user_context:", req.user_context, flush=True)
+    user_context_text = format_user_context(req.user_context)
+
     for attempt in range(2):  # 最多嘗試 2 次
         try:
-            # <--- 【修改 3】先去 Neon 撈資料，再組合成 prompt 丟給 Gemini
             context = search_knowledge(req.message, top_k=3)
             prompt = f"""
+【使用者目前背景與成績】
+{user_context_text}
+
 【參考資料】
 {context}
 
@@ -94,7 +134,7 @@ def chat(req: ChatRequest):
 """
             response = client.models.generate_content(
                 model="gemini-3.5-flash-lite",
-                contents=prompt,  # <--- 改成傳入包含參考資料的 prompt
+                contents=prompt,
                 config=types.GenerateContentConfig(
                     system_instruction=SYSTEM_INSTRUCTION,
                 ),
@@ -113,38 +153,3 @@ def chat(req: ChatRequest):
             if "503" in error_msg or "UNAVAILABLE" in error_msg:
                 raise HTTPException(status_code=503, detail="AI 伺服器目前尖峰壅塞，請稍後再試一次。")
             raise HTTPException(status_code=500, detail=error_msg)
-
-@app.post("/api/parse-transcript")
-async def parse_transcript(file: UploadFile = File(...)):
-    # 檢查檔案大小（限制 4MB）
-    contents = await file.read()
-    if len(contents) > 4 * 1024 * 1024:
-        raise HTTPException(status_code=400, detail="檔案超過 4MB 上限")
-
-    prompt = """
-    請辨識這張大學歷年成績單圖片，將所有修課紀錄整理成 JSON 陣列。
-    嚴格遵守以下規則：
-    1. 不要輸出任何個人識別資訊（姓名、學號、身分證字號）。
-    2. 只回傳純 JSON 陣列，格式如下：
-       [{"semester": "114-1", "name": "計算機概論", "credits": 3, "score": 85}]
-    3. credits 與 score 必須為數字；若為通過/停修等無分數科目可略過。
-    """
-
-    try:
-        response = client.models.generate_content(
-            model="gemini-3.5-flash-lite",
-            contents=[
-                types.Part.from_bytes(
-                    data=contents,
-                    mime_type=file.content_type or "image/jpeg"
-                ),
-                prompt
-            ],
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json"
-            )
-        )
-        courses = json.loads(response.text)
-        return {"courses": courses}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"辨識失敗：{str(e)}")
