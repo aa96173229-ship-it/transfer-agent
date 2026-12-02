@@ -478,3 +478,202 @@ def get_required_documents(req: DocumentsRequest):
                 time.sleep(2)
                 continue
             raise HTTPException(status_code=500, detail=f"備審清單生成失敗：{error_msg}")
+
+
+#user interaction
+
+class ForumPostCreate(BaseModel):
+    author: Optional[str] = "匿名同學"
+    role: str = "提問中"
+    topic: str = "轉系經驗"
+    department: str = "不限系"
+    title: str
+    content: str
+
+class ForumReplyCreate(BaseModel):
+    author: Optional[str] = "匿名同學"
+    role: str = "提問中"
+    content: str
+
+def init_forum_db(cur):
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS forum_posts (
+            id SERIAL PRIMARY KEY,
+            author VARCHAR(50) NOT NULL DEFAULT '匿名同學',
+            role VARCHAR(50) NOT NULL DEFAULT '提問中',
+            topic VARCHAR(50) NOT NULL DEFAULT '轉系經驗',
+            department VARCHAR(50) NOT NULL DEFAULT '不限系',
+            title VARCHAR(200) NOT NULL,
+            content TEXT NOT NULL,
+            is_demo BOOLEAN NOT NULL DEFAULT FALSE,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+    """)
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS forum_replies (
+            id SERIAL PRIMARY KEY,
+            post_id INTEGER REFERENCES forum_posts(id) ON DELETE CASCADE,
+            author VARCHAR(50) NOT NULL DEFAULT '匿名同學',
+            role VARCHAR(50) NOT NULL DEFAULT '提問中',
+            content TEXT NOT NULL,
+            is_demo BOOLEAN NOT NULL DEFAULT FALSE,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+    """)
+    cur.execute("SELECT COUNT(*) FROM forum_posts;")
+    if cur.fetchone()[0] == 0:
+        cur.execute(
+            """
+            INSERT INTO forum_posts (author, role, topic, department, title, content, is_demo, created_at)
+            VALUES (%s, %s, %s, %s, %s, %s, TRUE, '2026-11-30 12:00:00')
+            RETURNING id;
+            """,
+            (
+                "示範資料",
+                "提問中",
+                "轉系經驗",
+                "資工系",
+                "(示範) 資管轉資工，申請前要準備什麼？",
+                "想問轉系申請要先找系上簽章嗎？審查資料大概要附哪些？",
+            ),
+        )
+        demo_post_id = cur.fetchone()[0]
+        cur.execute(
+            """
+            INSERT INTO forum_replies (post_id, author, role, content, is_demo, created_at)
+            VALUES (%s, %s, %s, %s, TRUE, '2026-11-30 14:00:00');
+            """,
+            (
+                demo_post_id,
+                "示範資料",
+                "已轉系成功",
+                "(示範回覆) 申請表需轉入、轉出系所核章，系所規定文件送轉入系所；實際流程請以當年教務處公告為準。",
+            ),
+        )
+
+@app.get("/api/forum/posts")
+def list_forum_posts():
+    conn = psycopg2.connect(os.getenv("DATABASE_URL"))
+    cur = conn.cursor()
+    try:
+        init_forum_db(cur)
+        conn.commit()
+
+        cur.execute("""
+            SELECT id, author, role, topic, department, title, content, is_demo, created_at
+            FROM forum_posts
+            ORDER BY is_demo ASC, created_at DESC, id DESC;
+        """)
+        post_rows = cur.fetchall()
+
+        cur.execute("""
+            SELECT id, post_id, author, role, content, is_demo, created_at
+            FROM forum_replies
+            ORDER BY created_at ASC, id ASC;
+        """)
+        reply_rows = cur.fetchall()
+
+        replies_by_post = {}
+        for r_id, p_id, r_author, r_role, r_content, r_demo, r_created in reply_rows:
+            replies_by_post.setdefault(p_id, []).append({
+                "id": r_id,
+                "author": r_author,
+                "role": r_role,
+                "content": r_content,
+                "isDemo": r_demo,
+                "date": r_created.strftime("%Y/%m/%d") if r_created else "",
+            })
+
+        posts = []
+        for p_id, author, role, topic, dept, title, content, is_demo, created_at in post_rows:
+            posts.append({
+                "id": p_id,
+                "author": author,
+                "role": role,
+                "topic": topic,
+                "department": dept,
+                "title": title,
+                "content": content,
+                "isDemo": is_demo,
+                "date": created_at.strftime("%Y/%m/%d") if created_at else "",
+                "replies": replies_by_post.get(p_id, []),
+            })
+        return {"posts": posts}
+    finally:
+        cur.close()
+        conn.close()
+
+@app.post("/api/forum/posts")
+def create_forum_post(req: ForumPostCreate):
+    title = req.title.strip()
+    content = req.content.strip()
+    if not title or not content:
+        raise HTTPException(status_code=400, detail="標題與內容不可為空")
+
+    author = (req.author or "").strip() or "匿名同學"
+    conn = psycopg2.connect(os.getenv("DATABASE_URL"))
+    cur = conn.cursor()
+    try:
+        init_forum_db(cur)
+        cur.execute(
+            """
+            INSERT INTO forum_posts (author, role, topic, department, title, content, is_demo)
+            VALUES (%s, %s, %s, %s, %s, %s, FALSE)
+            RETURNING id, created_at;
+            """,
+            (author, req.role, req.topic, req.department, title, content),
+        )
+        new_id, created_at = cur.fetchone()
+        conn.commit()
+        return {
+            "post": {
+                "id": new_id,
+                "author": author,
+                "role": req.role,
+                "topic": req.topic,
+                "department": req.department,
+                "title": title,
+                "content": content,
+                "isDemo": False,
+                "date": created_at.strftime("%Y/%m/%d"),
+                "replies": [],
+            }
+        }
+    finally:
+        cur.close()
+        conn.close()
+
+@app.post("/api/forum/posts/{post_id}/replies")
+def create_forum_reply(post_id: int, req: ForumReplyCreate):
+    content = req.content.strip()
+    if not content:
+        raise HTTPException(status_code=400, detail="回覆內容不可為空")
+
+    author = (req.author or "").strip() or "匿名同學"
+    conn = psycopg2.connect(os.getenv("DATABASE_URL"))
+    cur = conn.cursor()
+    try:
+        init_forum_db(cur)
+        cur.execute(
+            """
+            INSERT INTO forum_replies (post_id, author, role, content, is_demo)
+            VALUES (%s, %s, %s, %s, FALSE)
+            RETURNING id, created_at;
+            """,
+            (post_id, author, req.role, content),
+        )
+        new_id, created_at = cur.fetchone()
+        conn.commit()
+        return {
+            "reply": {
+                "id": new_id,
+                "author": author,
+                "role": req.role,
+                "content": content,
+                "isDemo": False,
+                "date": created_at.strftime("%Y/%m/%d"),
+            }
+        }
+    finally:
+        cur.close()
+        conn.close()
