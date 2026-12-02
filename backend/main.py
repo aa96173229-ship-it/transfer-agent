@@ -10,6 +10,7 @@ from google import genai
 from google.genai import types
 import psycopg2
 from pgvector.psycopg2 import register_vector
+import re
 
 load_dotenv()
 
@@ -319,6 +320,27 @@ async def parse_transcript(file: UploadFile = File(...)):
 class AnalyzeRequest(BaseModel):
     user_context: Optional[Dict[str, Any]] = None
 
+def sanitize_urls_against_docs(data: Any, allowed_context: str) -> Any:
+    """確保 AI 回傳的所有網址都一字不差存在於資料庫條文中，防止拼錯或幻覺導致 404"""
+    if isinstance(data, dict):
+        cleaned = {}
+        for k, v in data.items():
+            if k in ("url", "sourceUrl", "websiteUrl") and isinstance(v, str):
+                cleaned[k] = v if (v.startswith("http") and v in allowed_context) else ""
+            elif k == "source" and isinstance(v, str):
+                cleaned[k] = re.sub(
+                    r"https?://[^\s）)」，、\"']+",
+                    lambda m: m.group(0) if m.group(0) in allowed_context else "",
+                    v,
+                )
+            else:
+                cleaned[k] = sanitize_urls_against_docs(v, allowed_context)
+        return cleaned
+    if isinstance(data, list):
+        return [sanitize_urls_against_docs(item, allowed_context) for item in data]
+    return data
+
+
 @app.post("/api/analyze")
 def analyze_pathway(req: AnalyzeRequest):
     ctx = req.user_context or {}
@@ -389,7 +411,7 @@ def analyze_pathway(req: AnalyzeRequest):
         {{
           "title": "114學年度轉系公告",
           "meta": "教務處公告",
-          "url": "https://pdc.adm.ncu.edu.tw/postM/post/reg/1140331_1.pdf",
+          "url": "https://pdc.adm.ncu.edu.tw/",
           "summary": true
         }}
       ]
@@ -444,7 +466,8 @@ def analyze_pathway(req: AnalyzeRequest):
             raw_text = response.text.strip()
             if raw_text.startswith("```"):
                 raw_text = raw_text.strip("`").removeprefix("json").strip()
-            return json.loads(raw_text)
+            parsed = json.loads(raw_text)
+            return sanitize_urls_against_docs(parsed, retrieved_docs)
         except Exception as e:
             error_msg = str(e)
             print(f"[Analyze] 第 {attempt + 1} 次嘗試失敗：{error_msg}", flush=True)
@@ -453,8 +476,10 @@ def analyze_pathway(req: AnalyzeRequest):
                 continue
             handle_gemini_error(e, "AI 分析失敗")
 
+
 class DocumentsRequest(BaseModel):
     user_context: Optional[Dict[str, Any]] = None
+
 
 @app.post("/api/documents")
 def get_required_documents(req: DocumentsRequest):
@@ -525,7 +550,7 @@ def get_required_documents(req: DocumentsRequest):
               "description": "向註冊組洽取，或到教務處網站下載。",
               "sourceTitle": "114學年度轉系公告・公告 說明二(2)",
               "sourceMeta": "(114.03.26 中大教註字第1141100155號)",
-              "sourceUrl": "[https://pdc.adm.ncu.edu.tw/postM/post/reg/1140331_1.pdf](https://pdc.adm.ncu.edu.tw/postM/post/reg/1140331_1.pdf)"
+              "sourceUrl": "[https://pdc.adm.ncu.edu.tw/](https://pdc.adm.ncu.edu.tw/)"
             }},
             {{
               "id": "cs-2",
@@ -535,7 +560,7 @@ def get_required_documents(req: DocumentsRequest):
               "description": "申請表須先送轉入、轉出系所核章，再於期限內繳回註冊組。",
               "sourceTitle": "114學年度轉系公告・公告 說明二(2)",
               "sourceMeta": "(114.03.26 中大教註字第1141100155號)",
-              "sourceUrl": "[https://pdc.adm.ncu.edu.tw/postM/post/reg/1140331_1.pdf](https://pdc.adm.ncu.edu.tw/postM/post/reg/1140331_1.pdf)"
+              "sourceUrl": "[https://pdc.adm.ncu.edu.tw/](https://pdc.adm.ncu.edu.tw/)"
             }},
             {{
               "id": "cs-3",
@@ -586,7 +611,8 @@ def get_required_documents(req: DocumentsRequest):
             raw_text = response.text.strip()
             if raw_text.startswith("```"):
                 raw_text = raw_text.strip("`").removeprefix("json").strip()
-            return json.loads(raw_text)
+            parsed = json.loads(raw_text)
+            return sanitize_urls_against_docs(parsed, retrieved_docs)
         except Exception as e:
             error_msg = str(e)
             print(f"[Documents] 第 {attempt + 1} 次嘗試失敗：{error_msg}", flush=True)
@@ -594,7 +620,6 @@ def get_required_documents(req: DocumentsRequest):
                 time.sleep(2)
                 continue
             handle_gemini_error(e, "備審清單生成失敗")
-
 # ==========================================
 # 用戶交流區 API
 # ==========================================
@@ -736,3 +761,18 @@ def create_forum_reply(post_id: int, req: ForumReplyCreate):
     finally:
         cur.close()
         conn.close()
+
+#block wrong link
+def sanitize_urls_against_docs(data: Any, allowed_context: str) -> Any:
+    """確保 AI 回傳的所有網址都一字不差存在於資料庫條文中，防止幻覺或拼錯導致 404"""
+    if isinstance(data, dict):
+        cleaned = {}
+        for k, v in data.items():
+            if k in ("url", "sourceUrl", "websiteUrl") and isinstance(v, str):
+                cleaned[k] = v if (v.startswith("http") and v in allowed_context) else ""
+            else:
+                cleaned[k] = sanitize_urls_against_docs(v, allowed_context)
+        return cleaned
+    if isinstance(data, list):
+        return [sanitize_urls_against_docs(item, allowed_context) for item in data]
+    return data
