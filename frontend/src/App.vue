@@ -107,7 +107,12 @@ onMounted(async () => {
           @prev="activeTab = 2"
           @next="activeTab = 4"
         />
-        <Step4Documents v-else-if="activeTab === 4" :target-dept="targetDept" />
+        <Step4Documents v-else-if="activeTab === 4"
+         :target-dept="targetDept" 
+         :api-url="API_URL"  
+         @next="activeTab = 5" 
+         @prev="activeTab = 3"
+         />
         <Step5AskRules v-else-if="activeTab === 5" :api-url="API_URL" />
 
         <section v-else-if="activeTab === 'forum'" class="card">
