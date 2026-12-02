@@ -113,7 +113,11 @@ onMounted(async () => {
          @next="activeTab = 5" 
          @prev="activeTab = 3"
          />
-        <Step5AskRules v-else-if="activeTab === 5" :api-url="API_URL" />
+        <Step5AskRules 
+          v-else-if="activeTab === 5" 
+          :api-url="API_URL"
+          @prev="activeTab = 4"
+           />
 
         <section v-else-if="activeTab === 'forum'" class="card">
           <h2 class="card-title">💬 跨系經驗交流區</h2>
@@ -129,7 +133,7 @@ onMounted(async () => {
 <style scoped>
 .page-wrapper {
   min-height: 100vh;
-  min-width: 100vw;
+  width: 100%;
   background-color: #0b111b;
   color: #e2e8f0;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
@@ -138,7 +142,7 @@ onMounted(async () => {
 }
 
 .container {
-  max-width: 960px;
+  max-width: 90vw;
   margin: 0 auto;
 }
 

@@ -299,10 +299,10 @@ watch(
     <!-- 底部導覽按鈕 -->
     <div class="step-actions">
       <button type="button" class="btn-prev" @click="emit('prev')">
-        ← 上一步
+        上一步
       </button>
       <button type="button" class="btn-next" @click="emit('next')">
-        下一步：問規則・系辦 →
+        下一步
       </button>
     </div>
   </div>
