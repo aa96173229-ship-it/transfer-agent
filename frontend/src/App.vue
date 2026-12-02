@@ -87,12 +87,19 @@ onMounted(async () => {
 
       <!-- 主要內容區（切換五個元件） -->
       <main class="content-area">
+        <KeepAlive>
         <Step1Profile
           v-if="activeTab === 1"
           :api-url="API_URL"
           :is-backend-connected="isBackendConnected"
+          @next="activeTab = 2"
         />
-        <Step2TargetDept v-else-if="activeTab === 2" v-model="targetDept" />
+        <Step2TargetDept 
+          v-else-if="activeTab === 2" 
+          v-model="targetDept" 
+          @prev="activeTab = 1"
+          @next="activeTab = 3"
+        />
         <Step3Analysis v-else-if="activeTab === 3" :target-dept="targetDept" />
         <Step4Documents v-else-if="activeTab === 4" :target-dept="targetDept" />
         <Step5AskRules v-else-if="activeTab === 5" :api-url="API_URL" />
@@ -102,6 +109,7 @@ onMounted(async () => {
           <p class="card-desc">查看學長姐的轉系、雙主修準備心得與面試考古題。</p>
           <div class="placeholder-box">交流區貼文列表區塊</div>
         </section>
+        </KeepAlive>
       </main>
     </div>
   </div>
