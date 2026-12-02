@@ -5,6 +5,7 @@ import Step2TargetDept from './components/Step2TargetDept.vue'
 import Step3Analysis from './components/Step3Analysis.vue'
 import Step4Documents from './components/Step4Documents.vue'
 import Step5AskRules from './components/Step5AskRules.vue'
+import ForumSection from './components/ForumSection.vue'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000'
 
@@ -119,11 +120,10 @@ onMounted(async () => {
           @prev="activeTab = 4"
            />
 
-        <section v-else-if="activeTab === 'forum'" class="card">
-          <h2 class="card-title">💬 跨系經驗交流區</h2>
-          <p class="card-desc">查看學長姐的轉系、雙主修準備心得與面試考古題。</p>
-          <div class="placeholder-box">交流區貼文列表區塊</div>
-        </section>
+        <ForumSection
+              v-else-if="activeTab === 'forum'"
+              :api-url="API_URL"
+            />
         </KeepAlive>
       </main>
     </div>
