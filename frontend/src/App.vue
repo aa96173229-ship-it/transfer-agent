@@ -4,7 +4,7 @@ import Step1Profile from './components/Step1Profile.vue'
 import Step2TargetDept from './components/Step2TargetDept.vue'
 import Step3Analysis from './components/Step3Analysis.vue'
 import Step4Documents from './components/Step4Documents.vue'
-import Step5AskRules from './components/Step5AskRules.vue'
+import Step5CoursePlan from './components/Step5CoursePlan.vue'
 import ForumSection from './components/ForumSection.vue'
 import FloatingAskWidget from './components/FloatingAskWidget.vue'
 
