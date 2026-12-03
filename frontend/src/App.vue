@@ -6,12 +6,12 @@ import Step3Analysis from './components/Step3Analysis.vue'
 import Step4Documents from './components/Step4Documents.vue'
 import Step5AskRules from './components/Step5AskRules.vue'
 import ForumSection from './components/ForumSection.vue'
+import FloatingAskWidget from './components/FloatingAskWidget.vue'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000'
 
 const activeTab = ref(1)
 const isBackendConnected = ref(false)
-const transcriptText = ref('')
 const targetDept = ref('資訊工程學系')
 
 const steps = [
@@ -82,51 +82,54 @@ onMounted(async () => {
           :class="{ active: activeTab === 'forum' }"
           @click="activeTab = 'forum'"
         >
-          💬 交流區
+          交流區
         </button>
       </nav>
 
       <!-- 主要內容區（切換五個元件） -->
       <main class="content-area">
         <KeepAlive>
-        <Step1Profile
-          v-if="activeTab === 1"
-          :api-url="API_URL"
-          :is-backend-connected="isBackendConnected"
-          @next="activeTab = 2"
-        />
-        <Step2TargetDept 
-          v-else-if="activeTab === 2" 
-          v-model="targetDept" 
-          @prev="activeTab = 1"
-          @next="activeTab = 3"
-        />
-        <Step3Analysis
-          v-else-if="activeTab === 3"
-          :target-dept="targetDept"
-          :api-url="API_URL"
-          @prev="activeTab = 2"
-          @next="activeTab = 4"
-        />
-        <Step4Documents v-else-if="activeTab === 4"
-         :target-dept="targetDept" 
-         :api-url="API_URL"  
-         @next="activeTab = 5" 
-         @prev="activeTab = 3"
-         />
-        <Step5AskRules 
-          v-else-if="activeTab === 5" 
-          :api-url="API_URL"
-          @prev="activeTab = 4"
-           />
-
-        <ForumSection
-              v-else-if="activeTab === 'forum'"
-              :api-url="API_URL"
-            />
+          <Step1Profile
+            v-if="activeTab === 1"
+            :api-url="API_URL"
+            :is-backend-connected="isBackendConnected"
+            @next="activeTab = 2"
+          />
+          <Step2TargetDept
+            v-else-if="activeTab === 2"
+            v-model="targetDept"
+            @prev="activeTab = 1"
+            @next="activeTab = 3"
+          />
+          <Step3Analysis
+            v-else-if="activeTab === 3"
+            :target-dept="targetDept"
+            :api-url="API_URL"
+            @prev="activeTab = 2"
+            @next="activeTab = 4"
+          />
+          <Step4Documents
+            v-else-if="activeTab === 4"
+            :target-dept="targetDept"
+            :api-url="API_URL"
+            @prev="activeTab = 3"
+            @next="activeTab = 5"
+          />
+          <Step5AskRules
+            v-else-if="activeTab === 5"
+            :api-url="API_URL"
+            @prev="activeTab = 4"
+          />
+          <ForumSection
+            v-else-if="activeTab === 'forum'"
+            :api-url="API_URL"
+          />
         </KeepAlive>
       </main>
     </div>
+
+    <!-- 全域浮動 AI 問答視窗 -->
+    <FloatingAskWidget :api-url="API_URL" />
   </div>
 </template>
 
