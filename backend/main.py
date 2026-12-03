@@ -4,7 +4,7 @@ import json
 from typing import Optional, Dict, Any, List
 from fastapi import FastAPI, HTTPException, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from dotenv import load_dotenv
 from google import genai
 from google.genai import types
@@ -333,6 +333,11 @@ def sanitize_urls_against_docs(data: Any, allowed_context: str) -> Any:
                     lambda m: m.group(0) if m.group(0) in allowed_context else "",
                     v,
                 )
+            elif k == "sources" and isinstance(v, list):
+                cleaned[k] = [
+                    item for item in v
+                    if isinstance(item, str) and (not item.startswith("http") or item in allowed_context)
+                ]
             else:
                 cleaned[k] = sanitize_urls_against_docs(v, allowed_context)
         return cleaned
@@ -550,7 +555,7 @@ def get_required_documents(req: DocumentsRequest):
               "description": "向註冊組洽取，或到教務處網站下載。",
               "sourceTitle": "114學年度轉系公告・公告 說明二(2)",
               "sourceMeta": "(114.03.26 中大教註字第1141100155號)",
-              "sourceUrl": "[https://pdc.adm.ncu.edu.tw/](https://pdc.adm.ncu.edu.tw/)"
+              "sourceUrl": "https://pdc.adm.ncu.edu.tw/"
             }},
             {{
               "id": "cs-2",
@@ -560,7 +565,7 @@ def get_required_documents(req: DocumentsRequest):
               "description": "申請表須先送轉入、轉出系所核章，再於期限內繳回註冊組。",
               "sourceTitle": "114學年度轉系公告・公告 說明二(2)",
               "sourceMeta": "(114.03.26 中大教註字第1141100155號)",
-              "sourceUrl": "[https://pdc.adm.ncu.edu.tw/](https://pdc.adm.ncu.edu.tw/)"
+              "sourceUrl": "https://pdc.adm.ncu.edu.tw/"
             }},
             {{
               "id": "cs-3",
@@ -579,7 +584,7 @@ def get_required_documents(req: DocumentsRequest):
         "officeTitle": "資工系：資訊工程學系系辦",
         "phone": "03-422-7151 轉 35200、35250–35252",
         "email": "ncu4500@ncu.edu.tw",
-        "websiteUrl": "[https://www.csie.ncu.edu.tw/](https://www.csie.ncu.edu.tw/)",
+        "websiteUrl": "https://www.csie.ncu.edu.tw/"
         "sourceNote": "取自系網站頁尾與 ColleGo 系所資料"
       }}
     }}
@@ -620,6 +625,90 @@ def get_required_documents(req: DocumentsRequest):
                 time.sleep(2)
                 continue
             handle_gemini_error(e, "備審清單生成失敗")
+
+
+class CoursePlanRequest(BaseModel):
+    path: str          # transfer / double / minor / program / bachelor
+    path_label: str    # 轉系 / 雙主修 / 輔系 / 學分學程 / 校學士
+    target: str        # 目標科系或學程名稱
+    current_dept: str = ""
+
+class ExtractedCourse(BaseModel):
+    code: str = Field(description="課號，若條文未提供則填 '規定科目'")
+    name: str = Field(description="科目名稱")
+    credits: float = Field(description="學分數，若條文未註明則填 0")
+    category: str = Field(description="修別，例如：系訂必修、院共同必修、核心課程")
+    aliases: list[str] = Field(
+        default_factory=list,
+        description="常見同義課名，方便比對成績單，例如['微積分', '微積分(一)']"
+    )
+
+class CoursePlanResponse(BaseModel):
+    has_course_list: bool = Field(description="資料庫條文中是否有列出具體必修科目清單")
+    required_total_credits: float = Field(description="條文規定的總學分數（若無明確數字填 0）")
+    summary: str = Field(description="依據資料庫條文整理的修課與學分規定說明；若查無具體課表請明說")
+    courses: list[ExtractedCourse] = Field(default_factory=list)
+    sources: list[str] = Field(default_factory=list, description="條文中出現的官方來源網址或法規名稱")
+
+
+@app.post("/api/course-plan", response_model=CoursePlanResponse)
+def generate_course_plan(req: CoursePlanRequest):
+    if not req.target.strip():
+        return CoursePlanResponse(
+            has_course_list=False,
+            required_total_credits=0,
+            summary="請先選擇目標科系或學程。",
+            courses=[],
+            sources=[],
+        )
+
+    rag_query = f"{req.target} {req.path_label} 必修科目 應修學分 課程規定"
+    retrieved_docs = search_knowledge(rag_query, top_k=8, exclude_contacts=True)
+
+    if "沒有任何參考資料" in retrieved_docs:
+        return CoursePlanResponse(
+            has_course_list=False,
+            required_total_credits=0,
+            summary=f"資料庫目前尚無「{req.target}」的{req.path_label}相關條文。",
+            courses=[],
+            sources=[],
+        )
+
+    prompt = f"""
+你是大學「校園規則導航助手」的課表檢索模組。
+請【嚴格依據】下方提供的資料庫條文，整理「{req.target}」在「{req.path_label}」路徑下需要修習的課程與學分規定。
+
+【嚴格規則】
+1. 只能根據下方資料庫條文回答，絕對不可自行編造或憑空猜測條文裡沒寫的科目。
+2. 若條文中有列出具體科目名稱（如微積分、計算機概論、程式設計等），請逐一填入 courses，並幫每個科目補充 1~3 個常見同義課名（aliases）以便系統自動比對學生歷年成績單。
+3. 若條文只有寫總學分門檻（例如「須修畢專業必修至少 20 學分」），但資料庫未收錄完整科目明細表，請將 has_course_list 設為 false、courses 留空，並在 summary 中誠實說明資料庫目前僅收錄學分門檻規定、尚未收錄完整必修科目明細表。
+4. sources 請列出條文中實際出現的法規名稱或官方網址（https://...）。
+
+【資料庫檢索結果】
+{retrieved_docs}
+"""
+
+    for attempt in range(2):
+        try:
+            ai_res = client.models.generate_content(
+                model="gemini-3.5-flash-lite",
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    response_schema=CoursePlanResponse,
+                    temperature=0.1,
+                ),
+            )
+            parsed = json.loads(ai_res.text)
+            cleaned = sanitize_urls_against_docs(parsed, retrieved_docs)
+            return CoursePlanResponse.model_validate(cleaned)
+        except Exception as e:
+            error_msg = str(e)
+            print(f"[CoursePlan] 第 {attempt + 1} 次嘗試失敗：{error_msg}", flush=True)
+            if ("503" in error_msg or "UNAVAILABLE" in error_msg) and attempt == 0:
+                time.sleep(2)
+                continue
+            handle_gemini_error(e, "課表檢索失敗")
 # ==========================================
 # 用戶交流區 API
 # ==========================================
@@ -763,16 +852,3 @@ def create_forum_reply(post_id: int, req: ForumReplyCreate):
         conn.close()
 
 #block wrong link
-def sanitize_urls_against_docs(data: Any, allowed_context: str) -> Any:
-    """確保 AI 回傳的所有網址都一字不差存在於資料庫條文中，防止幻覺或拼錯導致 404"""
-    if isinstance(data, dict):
-        cleaned = {}
-        for k, v in data.items():
-            if k in ("url", "sourceUrl", "websiteUrl") and isinstance(v, str):
-                cleaned[k] = v if (v.startswith("http") and v in allowed_context) else ""
-            else:
-                cleaned[k] = sanitize_urls_against_docs(v, allowed_context)
-        return cleaned
-    if isinstance(data, list):
-        return [sanitize_urls_against_docs(item, allowed_context) for item in data]
-    return data
