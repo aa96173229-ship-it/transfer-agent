@@ -135,7 +135,7 @@ const handleParse = async () => {
       parseSource.value = 'manual'
       showStats.value = true
     } else {
-      errorMsg.value = '請先上傳成績單圖片，或在右側表格至少填寫一筆完整科目（科目、學分、成績）'
+      errorMsg.value = '請先上傳成績單圖片，或在下方表格至少填寫一筆完整科目（科目、學分、成績）'
     }
   } catch (err) {
     errorMsg.value = err.message
@@ -169,92 +169,91 @@ watch(
 </script>
 
 <template>
-  <!-- 個人資料設定卡片 -->
-  <section class="card profile-card">
-    <h2 class="card-title">個人資料設定</h2>
-    <p class="card-desc">
-      先選擇你的就讀條件，後面幾個頁面會根據這些條件計算轉系資格與學分。
-    </p>
+  <div class="step1-wrapper">
+    <!-- 個人資料設定卡片 -->
+    <section class="card profile-card">
+      <h2 class="card-title">個人資料設定</h2>
+      <p class="card-desc">
+        先選擇你的就讀條件，後面幾個頁面會根據這些條件計算轉系資格與學分。
+      </p>
 
-    <div class="profile-grid">
-      <div class="profile-field">
-        <label class="profile-label">目前年級</label>
-        <select v-model="profile.grade" class="dark-control">
-          <option v-for="g in gradeOptions" :key="g" :value="g">{{ g }}</option>
-        </select>
+      <div class="profile-grid">
+        <div class="profile-field">
+          <label class="profile-label">目前年級</label>
+          <select v-model="profile.grade" class="dark-control">
+            <option v-for="g in gradeOptions" :key="g" :value="g">{{ g }}</option>
+          </select>
+        </div>
+
+        <div class="profile-field">
+          <label class="profile-label">目前就讀科系</label>
+          <select v-model="profile.currentDept" class="dark-control">
+            <option v-for="d in deptOptions" :key="d" :value="d">{{ d }}</option>
+          </select>
+        </div>
+
+        <div class="profile-field">
+          <label class="profile-label">目標科系</label>
+          <select v-model="profile.targetDept" class="dark-control">
+            <option value="">請選擇目標科系</option>
+
+            <!-- 若在第 2 頁複選了多個科系，動態顯示彙整選項，切回單選則自動覆蓋 -->
+            <option
+              v-if="isMultiTargetSelected"
+              :value="profile.targetDept"
+            >
+              {{ profile.targetDept }}（已於第 2 頁複選）
+            </option>
+
+            <option
+              v-for="dept in deptOptions"
+              :key="dept"
+              :value="dept"
+              :disabled="dept === profile.currentDept"
+            >
+              {{ dept }}{{ dept === profile.currentDept ? '（目前就讀，不可選）' : '' }}
+            </option>
+          </select>
+        </div>
+
+        <div class="profile-field">
+          <label class="profile-label">目前累積學分（不含本學期）</label>
+          <input
+            v-model.number="profile.completedCredits"
+            type="number"
+            min="0"
+            max="200"
+            class="dark-control"
+            placeholder="18"
+          />
+        </div>
+      </div>
+    </section>
+
+    <!-- 歷年成績單卡片 -->
+    <section class="card highlight-card">
+      <span class="badge-purple">AI 辨識成績單</span>
+      <h2 class="card-title">歷年成績單</h2>
+      <p class="card-desc">
+        上傳成績單圖片或直接在表格填寫，AI 只負責把圖片讀成科目清單；不及格科數、微積分學期數等欄位由程式計算。
+      </p>
+
+      <!-- 綠色隱私保證區塊 -->
+      <div class="privacy-box">
+        <div class="privacy-title">隱私保證：你的成績資料不會被儲存，也不會外流到其他地方</div>
+        <ul>
+          <li>成績單只在這次辨識時於記憶體中處理，<strong>不會存進資料庫、不會存成檔案、不會寫入紀錄</strong>，關掉頁面或重新整理就消失。</li>
+          <li>本系統不會把你的成績提供給任何第三方，也不會公開到交流區。</li>
+          <li>手動填寫的表格資料只在本機瀏覽器由程式計算，<strong>完全不呼叫任何 AI 服務</strong>。</li>
+          <li>請先遮住姓名與學號再上傳圖片；系統也會要求 AI 不要輸出個人識別資訊。</li>
+        </ul>
       </div>
 
-      <div class="profile-field">
-        <label class="profile-label">目前就讀科系</label>
-        <select v-model="profile.currentDept" class="dark-control">
-          <option v-for="d in deptOptions" :key="d" :value="d">{{ d }}</option>
-        </select>
-      </div>
-
-      <div class="profile-field">
-        <label class="profile-label">目標科系</label>
-        <select v-model="profile.targetDept" class="dark-control">
-          <option value="">請選擇目標科系</option>
-
-          <!-- 若在第 2 頁複選了多個科系，動態顯示彙整選項，切回單選則自動覆蓋 -->
-          <option
-            v-if="isMultiTargetSelected"
-            :value="profile.targetDept"
-          >
-            {{ profile.targetDept }}（已於第 2 頁複選）
-          </option>
-
-          <option
-            v-for="dept in deptOptions"
-            :key="dept"
-            :value="dept"
-            :disabled="dept === profile.currentDept"
-          >
-            {{ dept }}{{ dept === profile.currentDept ? '（目前就讀，不可選）' : '' }}
-          </option>
-        </select>
-      </div>
-
-      <div class="profile-field">
-        <label class="profile-label">目前累積學分（不含本學期）</label>
-        <input
-          v-model.number="profile.completedCredits"
-          type="number"
-          min="0"
-          max="200"
-          class="dark-control"
-          placeholder="18"
-        />
-      </div>
-    </div>
-  </section>
-
-  <!-- 歷年成績單卡片 -->
-  <section class="card highlight-card">
-    <span class="badge-purple">AI 辨識成績單</span>
-    <h2 class="card-title">歷年成績單</h2>
-    <p class="card-desc">
-      上傳成績單圖片或直接在表格填寫，AI 只負責把圖片讀成科目清單；不及格科數、微積分學期數等欄位由程式計算。
-    </p>
-
-    <!-- 綠色隱私保證區塊 -->
-    <div class="privacy-box">
-      <div class="privacy-title">隱私保證：你的成績資料不會被儲存，也不會外流到其他地方</div>
-      <ul>
-        <li>成績單只在這次辨識時於記憶體中處理，<strong>不會存進資料庫、不會存成檔案、不會寫入紀錄</strong>，關掉頁面或重新整理就消失。</li>
-        <li>本系統不會把你的成績提供給任何第三方，也不會公開到交流區。</li>
-        <li>手動填寫的表格資料只在本機瀏覽器由程式計算，<strong>完全不呼叫任何 AI 服務</strong>。</li>
-        <li>請先遮住姓名與學號再上傳圖片；系統也會要求 AI 不要輸出個人識別資訊。</li>
-      </ul>
-    </div>
-
-    <!-- 左右雙欄：左側上傳圖片 + 右側可編輯表格 -->
-    <div class="input-grid">
-      <div class="input-col">
-        <label class="field-label">上傳圖片（PNG／JPG，4MB 內）</label>
-        <div class="file-box">
+      <!-- 上傳圖片與操作工具列 -->
+      <div class="toolbar-row">
+        <div class="upload-group">
           <label class="file-btn" :class="{ disabled: !isBackendConnected }">
-            選擇檔案
+            選擇成績單圖片（PNG／JPG）
             <input
               type="file"
               accept="image/png,image/jpeg"
@@ -264,117 +263,162 @@ watch(
             />
           </label>
           <span class="file-status">
-            {{ selectedFile ? selectedFile.name : '未選擇任何檔案' }}
+            {{ selectedFile ? selectedFile.name : (!isBackendConnected ? '後端未連線，請直接於下方表格填寫' : '未選擇檔案（4MB 內）') }}
           </span>
         </div>
-        <p v-if="!isBackendConnected" class="hint-text">
-          後端未連線，目前僅可使用右側表格手動輸入或範例成績單。
-        </p>
+
+        <div class="action-group">
+          <button type="button" class="sample-btn" @click="useSample">
+            使用範例成績單（資管二年級）
+          </button>
+          <button type="button" class="primary-btn" :disabled="isParsing" @click="handleParse">
+            {{ isParsing ? '辨識中...' : (selectedFile && isBackendConnected ? 'AI 辨識圖片' : '計算成績統計') }}
+          </button>
+        </div>
       </div>
 
-      <div class="input-col">
-        <div class="table-header-row">
-          <label class="field-label" style="margin-bottom: 0;">或直接填寫成績表格</label>
+      <!-- 錯誤提示 -->
+      <p v-if="errorMsg" class="error-text">{{ errorMsg }}</p>
+
+      <!-- 全寬可修改成績單區塊（對應目標排版） -->
+      <div class="editable-section">
+        <div class="editable-top">
+          <span class="badge-purple" style="margin-bottom: 0;">AI 辨識結果（可修改）</span>
           <button type="button" class="add-row-btn" @click="addRow">+ 新增科目</button>
         </div>
 
-        <div class="table-wrapper">
-          <table class="edit-table">
-            <thead>
-              <tr>
-                <th style="width: 22%;">學期</th>
-                <th style="width: 40%;">科目名稱</th>
-                <th style="width: 15%;">學分</th>
-                <th style="width: 15%;">成績</th>
-                <th style="width: 8%;"></th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="(row, idx) in rows" :key="idx">
-                <td>
-                  <input v-model="row.semester" type="text" class="cell-input" placeholder="114-1" />
-                </td>
-                <td>
-                  <input v-model="row.name" type="text" class="cell-input" placeholder="計算機概論" />
-                </td>
-                <td>
-                  <input v-model.number="row.credits" type="number" min="0" max="10" class="cell-input" placeholder="3" />
-                </td>
-                <td>
-                  <input v-model.number="row.score" type="number" min="0" max="100" class="cell-input" placeholder="85" />
-                </td>
-                <td class="del-cell">
-                  <button type="button" class="del-btn" title="刪除此列" @click="removeRow(idx)">✕</button>
-                </td>
-              </tr>
-            </tbody>
-          </table>
+        <p class="editable-desc">
+          辨識可能有誤，請逐列核對，直接點欄位就能修改、刪除或新增科目；下方判斷欄位會即時重新計算。
+        </p>
+
+        <div class="course-table">
+          <!-- 五欄表頭 -->
+          <div class="course-grid course-header">
+            <div>學期</div>
+            <div>科目</div>
+            <div>學分</div>
+            <div>成績</div>
+            <div></div>
+          </div>
+
+          <!-- 五欄資料列 -->
+          <div
+            v-for="(row, idx) in rows"
+            :key="idx"
+            class="course-grid course-row"
+          >
+            <input
+              v-model="row.semester"
+              type="text"
+              class="cell-input"
+              placeholder="114-1"
+            />
+            <input
+              v-model="row.name"
+              type="text"
+              class="cell-input"
+              placeholder="計算機概論I"
+            />
+            <input
+              v-model.number="row.credits"
+              type="number"
+              min="0"
+              max="10"
+              step="0.5"
+              class="cell-input"
+              placeholder="3"
+            />
+            <input
+              v-model.number="row.score"
+              type="number"
+              min="0"
+              max="100"
+              class="cell-input"
+              placeholder="82"
+            />
+            <button
+              type="button"
+              class="del-btn"
+              title="刪除此列"
+              aria-label="刪除此列"
+              @click="removeRow(idx)"
+            >
+              ✕
+            </button>
+          </div>
         </div>
       </div>
-    </div>
 
-    <!-- 錯誤提示 -->
-    <p v-if="errorMsg" class="error-text">{{ errorMsg }}</p>
-
-    <!-- 底部操作按鈕 -->
-    <div class="action-row">
-      <button type="button" class="sample-btn" @click="useSample">使用範例成績單（資管二年級）</button>
-      <button type="button" class="primary-btn" :disabled="isParsing" @click="handleParse">
-        {{ isParsing ? '辨識中...' : (selectedFile && isBackendConnected ? 'AI 辨識圖片' : '計算成績統計') }}
-      </button>
-    </div>
-
-    <!-- 程式統計區 -->
-    <div v-if="showStats && stats" class="result-section">
-      <div class="result-header">
-        <span>統計完成（來源：{{ parseSource === 'ai' ? 'Gemini 圖片辨識（可直接在上方表格微調）' : '本機表格計算（免 AI）' }}）</span>
-      </div>
-
-      <div class="stats-grid">
-        <div class="stat-item">
-          <span class="stat-label">加權平均</span>
-          <span class="stat-value">{{ stats.avgScore }}</span>
+      <!-- 程式統計區 -->
+      <div v-if="showStats && stats" class="result-section">
+        <div class="result-header">
+          <span>統計完成（來源：{{ parseSource === 'ai' ? 'Gemini 圖片辨識（可直接在上方表格微調）' : '本機表格計算（免 AI）' }}）</span>
         </div>
-        <div class="stat-item">
-          <span class="stat-label">總學分數</span>
-          <span class="stat-value">{{ stats.totalCredits }}</span>
-        </div>
-        <div class="stat-item">
-          <span class="stat-label">不及格科數</span>
-          <span class="stat-value" :class="{ danger: stats.failedCount > 0 }">{{ stats.failedCount }}</span>
-        </div>
-        <div class="stat-item">
-          <span class="stat-label">微積分通過學期數</span>
-          <span class="stat-value">{{ stats.calculusSemesters }}</span>
+
+        <div class="stats-grid">
+          <div class="stat-item">
+            <span class="stat-label">加權平均</span>
+            <span class="stat-value">{{ stats.avgScore }}</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">總學分數</span>
+            <span class="stat-value">{{ stats.totalCredits }}</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">不及格科數</span>
+            <span class="stat-value" :class="{ danger: stats.failedCount > 0 }">{{ stats.failedCount }}</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">微積分通過學期數</span>
+            <span class="stat-value">{{ stats.calculusSemesters }}</span>
+          </div>
         </div>
       </div>
-    </div>
 
-    <!-- 底部導覽按鈕 -->
-    <div class="step-actions">
-      <button type="button" class="btn-next" @click="emit('next')">
-        下一步
-      </button>
-    </div>
-  </section>
+      <!-- 底部導覽按鈕 -->
+      <div class="step-actions">
+        <button type="button" class="btn-next" @click="emit('next')">
+          下一步
+        </button>
+      </div>
+    </section>
+  </div>
 </template>
 
 <style scoped>
-/* 個人資料設定卡片樣式 */
-
-.card{
-  padding: 1rem;
+.step1-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
 }
 
-.profile-card {
-  margin-bottom: 20px;
+.card {
+  background: #131824;
+  border: 1px solid #222b3d;
+  border-radius: 16px;
+  padding: 28px 32px;
 }
 
+.card-title {
+  margin: 0 0 8px;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.card-desc {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.6;
+  color: #94a3b8;
+}
+
+/* 個人資料設定網格 */
 .profile-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 16px 20px;
-  margin-top: 16px;
+  margin-top: 18px;
 }
 
 .profile-field {
@@ -391,7 +435,8 @@ watch(
 
 .dark-control {
   width: 100%;
-  padding: 10px 12px;
+  height: 42px;
+  padding: 0 12px;
   background-color: #0b111b;
   border: 1px solid #1e293b;
   border-radius: 8px;
@@ -399,19 +444,14 @@ watch(
   font-size: 14px;
   outline: none;
   box-sizing: border-box;
+  color-scheme: dark;
 }
 
 .dark-control:focus {
   border-color: #3b82f6;
 }
 
-@media (max-width: 640px) {
-  .profile-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* 歷年成績單卡片樣式 */
+/* 歷年成績單卡片 */
 .highlight-card {
   border-color: #6d4aff;
   box-shadow: 0 0 0 1px rgba(109, 74, 255, 0.2);
@@ -419,21 +459,22 @@ watch(
 
 .badge-purple {
   display: inline-block;
-  padding: 4px 10px;
-  border-radius: 6px;
+  padding: 5px 12px;
+  border-radius: 8px;
   background-color: rgba(139, 92, 246, 0.2);
+  border: 1px solid rgba(139, 92, 246, 0.35);
   color: #c4b5fd;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 12.5px;
+  font-weight: 700;
   margin-bottom: 12px;
 }
 
 .privacy-box {
   background-color: #0f291e;
-  /* border: 1px solid #166534; */
-  /* border-radius: 10px; */
+  border: 1px solid #166534;
+  border-radius: 10px;
   padding: 16px 20px;
-  margin-bottom: 24px;
+  margin: 18px 0 22px;
   font-size: 13.5px;
   color: #cbd5e1;
 }
@@ -450,40 +491,40 @@ watch(
   line-height: 1.75;
 }
 
-.input-grid {
-  display: grid;
-  grid-template-columns: 1fr 1.8fr;
-  gap: 20px;
-  margin-bottom: 16px;
+/* 上傳與主要操作工具列 */
+.toolbar-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 14px 16px;
+  background-color: #0d131f;
+  border: 1px solid #1e293b;
+  border-radius: 12px;
+  margin-bottom: 22px;
 }
 
-@media (max-width: 820px) {
-  .input-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-.field-label {
-  display: block;
-  font-size: 13.5px;
-  font-weight: 600;
-  color: #e2e8f0;
-  margin-bottom: 10px;
-}
-
-.file-box {
+.upload-group {
   display: flex;
   align-items: center;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 12px;
 }
 
 .file-btn {
-  padding: 6px 12px;
-  border-radius: 6px;
+  padding: 8px 14px;
+  border-radius: 8px;
   background-color: #334155;
   color: #f8fafc;
-  font-size: 13px;
+  font-size: 13.5px;
+  font-weight: 600;
   cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.file-btn:hover:not(.disabled) {
+  background-color: #475569;
 }
 
 .file-btn.disabled {
@@ -496,112 +537,15 @@ watch(
   color: #94a3b8;
 }
 
-.hint-text {
-  margin: 10px 0 0;
-  font-size: 12.5px;
-  color: #94a3b8;
-}
-
-.table-header-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 10px;
-}
-
-.add-row-btn {
-  padding: 4px 10px;
-  border-radius: 6px;
-  border: 1px solid #334155;
-  background-color: #1e293b;
-  color: #93c5fd;
-  font-size: 12.5px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.add-row-btn:hover {
-  background-color: #334155;
-}
-
-.table-wrapper {
-  max-height: 260px;
-  overflow-y: auto;
-  border: 1px solid #1e293b;
-  border-radius: 10px;
-  background-color: #0b111b;
-}
-
-.edit-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-
-.edit-table th {
-  position: sticky;
-  top: 0;
-  background-color: #111827;
-  color: #94a3b8;
-  font-weight: 600;
-  text-align: left;
-  padding: 8px 10px;
-  border-bottom: 1px solid #1e293b;
-}
-
-.edit-table td {
-  padding: 6px;
-  border-bottom: 1px solid #1e293b;
-}
-
-.cell-input {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 6px 8px;
-  border-radius: 6px;
-  border: 1px solid #1e293b;
-  background-color: #131c2b;
-  color: #f8fafc;
-  font-size: 13px;
-}
-
-.cell-input:focus {
-  outline: none;
-  border-color: #3b82f6;
-}
-
-.del-cell {
-  text-align: center;
-}
-
-.del-btn {
-  background: transparent;
-  border: none;
-  color: #64748b;
-  cursor: pointer;
-  font-size: 14px;
-  padding: 4px 6px;
-}
-
-.del-btn:hover {
-  color: #f87171;
-}
-
-.error-text {
-  color: #f87171;
-  font-size: 13.5px;
-  margin: 0 0 14px;
-}
-
-.action-row {
+.action-group {
   display: flex;
   align-items: center;
-  gap: 12px;
   flex-wrap: wrap;
+  gap: 10px;
 }
 
 .sample-btn {
-  padding: 10px 16px;
+  padding: 9px 16px;
   border-radius: 999px;
   border: 1px solid #1e3a5f;
   background-color: #132238;
@@ -616,12 +560,12 @@ watch(
 }
 
 .primary-btn {
-  padding: 10px 22px;
+  padding: 9px 20px;
   border-radius: 10px;
   border: none;
   background-color: #3b82f6;
   color: #ffffff;
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 700;
   cursor: pointer;
 }
@@ -631,6 +575,118 @@ watch(
   cursor: not-allowed;
 }
 
+.error-text {
+  color: #f87171;
+  font-size: 13.5px;
+  margin: 0 0 18px;
+}
+
+/* 全寬可修改成績單區塊 */
+.editable-section {
+  padding-top: 22px;
+  border-top: 1px solid #1e293b;
+}
+
+.editable-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.editable-desc {
+  margin: 0 0 20px;
+  font-size: 0.9rem;
+  line-height: 1.6;
+  color: #94a3b8;
+}
+
+.add-row-btn {
+  padding: 6px 14px;
+  border-radius: 8px;
+  border: 1px solid #334155;
+  background-color: #1e293b;
+  color: #93c5fd;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.add-row-btn:hover {
+  background-color: #334155;
+}
+
+.course-table {
+  width: 100%;
+}
+
+.course-grid {
+  display: grid;
+  grid-template-columns: 120px 1fr 90px 90px 40px;
+  gap: 14px;
+  align-items: center;
+}
+
+.course-header {
+  padding: 0 4px 12px;
+  border-bottom: 1px solid #1e293b;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #94a3b8;
+}
+
+.course-row {
+  padding: 14px 4px;
+  border-bottom: 1px solid #1e293b;
+}
+
+.cell-input {
+  width: 100%;
+  height: 42px;
+  padding: 0 14px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  border: 1px solid #263145;
+  background-color: #0b111b;
+  color: #f8fafc;
+  font-size: 14px;
+  outline: none;
+  color-scheme: dark;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.cell-input::placeholder {
+  color: #475569;
+}
+
+.cell-input:focus {
+  border-color: #60a5fa;
+  box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.15);
+}
+
+.del-btn {
+  width: 38px;
+  height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  border: 1px solid #2a3447;
+  background-color: #1a2233;
+  color: #cbd5e1;
+  font-size: 14px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.del-btn:hover {
+  border-color: rgba(248, 113, 113, 0.45);
+  background-color: rgba(239, 68, 68, 0.14);
+  color: #fca5a5;
+}
+
+/* 程式統計區 */
 .result-section {
   margin-top: 24px;
   padding-top: 20px;
@@ -647,12 +703,6 @@ watch(
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 12px;
-}
-
-@media (max-width: 640px) {
-  .stats-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
 }
 
 .stat-item {
@@ -683,7 +733,7 @@ watch(
 .step-actions {
   display: flex;
   justify-content: flex-end;
-  margin-top: 20px;
+  margin-top: 24px;
 }
 
 .btn-next {
@@ -700,5 +750,23 @@ watch(
 
 .btn-next:hover {
   opacity: 0.9;
+}
+
+@media (max-width: 640px) {
+  .card {
+    padding: 20px 16px;
+  }
+  .profile-grid,
+  .stats-grid {
+    grid-template-columns: 1fr;
+  }
+  .course-grid {
+    grid-template-columns: 80px 1fr 62px 62px 34px;
+    gap: 8px;
+  }
+  .cell-input {
+    padding: 0 8px;
+    font-size: 13px;
+  }
 }
 </style>

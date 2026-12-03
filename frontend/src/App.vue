@@ -115,8 +115,9 @@ onMounted(async () => {
             @prev="activeTab = 3"
             @next="activeTab = 5"
           />
-          <Step5AskRules
+          <Step5CoursePlan
             v-else-if="activeTab === 5"
+            v-model:target-dept="targetDept"
             :api-url="API_URL"
             @prev="activeTab = 4"
           />
@@ -140,7 +141,7 @@ onMounted(async () => {
   background-color: #0b111b;
   color: #e2e8f0;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
-  padding: 28px 20px 60px;
+  padding: 28px 28px 200px;
   box-sizing: border-box;
 }
 
