@@ -411,7 +411,7 @@ def analyze_pathway(req: AnalyzeRequest):
         {{
           "title": "114學年度轉系公告",
           "meta": "教務處公告",
-          "url": "https://pdc.adm.ncu.edu.tw/",
+          "url": " https://w2.math.ncu.edu.tw/",
           "summary": true
         }}
       ]
