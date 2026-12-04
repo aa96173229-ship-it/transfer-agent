@@ -205,7 +205,18 @@ const handleDropdownChange = () => {
   }
 }
 
-// 呼叫後端 AI 從資料庫檢索該路徑與目標的課程規定
+// 整理第 1 頁成績單中已及格（>= 60 分）的科目送交 AI 比對
+const passedCoursesPayload = computed(() => {
+  const list = userContext.transcript?.courses || []
+  return list
+    .filter(c => Number(c.score) >= 60 && c.name && c.name.trim() !== '')
+    .map(c => ({
+      name: c.name.trim(),
+      credits: Number(c.credits) || 0
+    }))
+})
+
+// 呼叫後端 AI 檢索課表並語意比對已修科目
 const fetchCoursePlanFromDB = async () => {
   if (!selectedTarget.value) {
     aiPlan.value = null
@@ -228,7 +239,8 @@ const fetchCoursePlanFromDB = async () => {
         path: activePath.value,
         path_label: currentPathObj.value.label,
         target: selectedTarget.value,
-        current_dept: userContext.profile?.currentDept || ''
+        current_dept: userContext.profile?.currentDept || '',
+        passed_courses: passedCoursesPayload.value
       })
     })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
@@ -243,54 +255,37 @@ const fetchCoursePlanFromDB = async () => {
   }
 }
 
-// 路徑或目標變更時自動觸發後端 AI 查詢（加 100ms 防抖避免重複請求）
+// 當路徑、目標科系或第 1 頁成績單變動時，重新請 AI 檢索與比對
 watch(
-  [activePath, selectedTarget],
+  [activePath, selectedTarget, passedCoursesPayload, () => userContext.profile?.currentDept],
   () => {
     clearTimeout(fetchTimer)
     fetchTimer = setTimeout(() => {
       fetchCoursePlanFromDB()
-    }, 100)
+    }, 250)
   },
-  { immediate: true }
+  { immediate: true, deep: true }
 )
 
-// 比對第 1 頁成績單已及格（>= 60 分）科目
-const passedCourseNames = computed(() => {
-  const list = userContext.transcript?.courses || []
-  return list
-    .filter(c => Number(c.score) >= 60 && c.name)
-    .map(c => c.name.trim())
-})
-
-const normalizeCourseName = (str) =>
-  str
-    .replace(/[（）()\s\-_]/g, '')
-    .replace(/一|I/g, '1')
-    .replace(/二|II/g, '2')
-
-const isCourseAutoMatched = (course) => {
-  if (!passedCourseNames.value.length) return false
-  const targetNorm = normalizeCourseName(course.name)
-  const aliasNorms = (course.aliases || []).map(normalizeCourseName)
-
-  return passedCourseNames.value.some(passed => {
-    const passedNorm = normalizeCourseName(passed)
-    if (passedNorm === targetNorm || aliasNorms.includes(passedNorm)) return true
-    return passedNorm.includes(targetNorm) || targetNorm.includes(passedNorm)
-  })
-}
-
+// 直接採用 AI 判斷的 match_status，並保留使用者手動勾選覆蓋
 const courseChecklist = computed(() => {
   const rawList = aiPlan.value?.courses || []
   return rawList.map((course, idx) => {
     const key = `${activePath.value}:${selectedTarget.value}:${course.name}:${idx}`
-    const autoMatched = isCourseAutoMatched(course)
-    const checked = key in manualOverrides.value ? manualOverrides.value[key] : autoMatched
+    const defaultChecked = course.match_status === 'matched'
+    const checked = key in manualOverrides.value ? manualOverrides.value[key] : defaultChecked
+
+    const fallbackNote =
+      course.match_status === 'matched'
+        ? `AI 判定已修「${course.matched_course_name}」（自動打勾）`
+        : course.match_status === 'verify'
+          ? `曾修「${course.matched_course_name}」，請確認是否可抵免`
+          : ''
+
     return {
       ...course,
       key,
-      autoMatched,
+      displayNote: course.match_reason || fallbackNote,
       checked
     }
   })
@@ -321,7 +316,7 @@ const isUrl = (str) => /^https?:\/\//i.test(str.trim())
         <div>
           <h2 class="card-title">轉至該路徑需要的課程與學分</h2>
           <p class="card-desc">
-            選擇跨域方式與目標，AI 會即時檢索規則資料庫並列出修習科目；已修過的科目會自動打勾。
+            選擇跨域方式與目標，AI 會即時檢索規則資料庫並語意比對你的成績單；同義課名會自動識別，跨系或學分不足則會標註提醒。
           </p>
         </div>
 
@@ -372,7 +367,7 @@ const isUrl = (str) => /^https?:\/\//i.test(str.trim())
       <!-- 載入中狀態 -->
       <div v-if="isLoading" class="loading-box">
         <span class="spinner" />
-        <span>AI 正在檢索 Neon 資料庫條文並整理「{{ selectedTarget }}」修課規定...</span>
+        <span>AI 正在檢索資料庫條文並比對你的修課紀錄...</span>
       </div>
 
       <!-- 錯誤提示 -->
@@ -383,10 +378,9 @@ const isUrl = (str) => /^https?:\/\//i.test(str.trim())
 
       <!-- 資料庫檢索結果區 -->
       <div v-else-if="selectedTarget && aiPlan" class="curriculum-section">
-        <!-- 條文依據摘要與官方出處 -->
         <div class="rule-summary-box">
           <div class="rule-summary-header">
-            <span class="ai-tag">資料庫條文檢索結果</span>
+            <span class="ai-tag">資料庫條文與 AI 課程比對結果</span>
             <span v-if="aiPlan.required_total_credits > 0" class="credit-req-pill">
               條文規定學分：{{ aiPlan.required_total_credits }} 學分
             </span>
@@ -410,7 +404,6 @@ const isUrl = (str) => /^https?:\/\//i.test(str.trim())
           </div>
         </div>
 
-        <!-- 若資料庫有列出具體科目清單，顯示進度條與勾選表 -->
         <template v-if="courseChecklist.length > 0">
           <div class="summary-bar">
             <div class="summary-metrics">
@@ -444,7 +437,10 @@ const isUrl = (str) => /^https?:\/\//i.test(str.trim())
               v-for="course in courseChecklist"
               :key="course.key"
               class="course-item"
-              :class="{ checked: course.checked }"
+              :class="{
+                checked: course.checked,
+                'needs-verify': !course.checked && course.match_status === 'verify'
+              }"
             >
               <input
                 type="checkbox"
@@ -456,8 +452,11 @@ const isUrl = (str) => /^https?:\/\//i.test(str.trim())
               <div class="course-info">
                 <span class="course-name">{{ course.name }}</span>
                 <span v-if="course.category" class="course-cat">{{ course.category }}</span>
-                <span v-if="course.autoMatched" class="auto-tag">
-                  成績單已通過（自動打勾）
+                <span v-if="course.match_status === 'matched'" class="auto-tag">
+                  {{ course.displayNote }}
+                </span>
+                <span v-else-if="course.match_status === 'verify'" class="verify-tag">
+                  {{ course.displayNote }}
                 </span>
               </div>
 
@@ -595,7 +594,6 @@ const isUrl = (str) => /^https?:\/\//i.test(str.trim())
   box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.15);
 }
 
-/* 載入與錯誤區塊 */
 .loading-box {
   display: flex;
   align-items: center;
@@ -650,7 +648,6 @@ const isUrl = (str) => /^https?:\/\//i.test(str.trim())
   white-space: nowrap;
 }
 
-/* 資料庫條文摘要卡片 */
 .curriculum-section {
   margin-top: 24px;
   padding-top: 22px;
@@ -727,7 +724,6 @@ const isUrl = (str) => /^https?:\/\//i.test(str.trim())
   border-radius: 6px;
 }
 
-/* 進度條與課程列表 */
 .summary-bar {
   display: flex;
   justify-content: space-between;
@@ -829,6 +825,11 @@ const isUrl = (str) => /^https?:\/\//i.test(str.trim())
   background-color: rgba(22, 101, 52, 0.14);
 }
 
+.course-item.needs-verify {
+  border-color: rgba(251, 191, 36, 0.35);
+  background-color: rgba(120, 53, 15, 0.14);
+}
+
 .course-checkbox {
   width: 18px;
   height: 18px;
@@ -868,6 +869,15 @@ const isUrl = (str) => /^https?:\/\//i.test(str.trim())
   border-radius: 6px;
   background-color: rgba(74, 222, 128, 0.16);
   color: #4ade80;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.verify-tag {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background-color: rgba(251, 191, 36, 0.16);
+  color: #fbbf24;
   font-size: 0.75rem;
   font-weight: 600;
 }
