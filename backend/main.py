@@ -1,7 +1,7 @@
 import time
 import os
 import json
-from typing import Optional, Dict, Any, List
+from typing import Optional, Dict, Any, List, Literal
 from fastapi import FastAPI, HTTPException, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
@@ -651,6 +651,42 @@ class CoursePlanResponse(BaseModel):
     sources: list[str] = Field(default_factory=list, description="條文中出現的官方來源網址或法規名稱")
 
 
+class PassedCourseItem(BaseModel):
+    name: str
+    credits: float = 0
+
+class CoursePlanRequest(BaseModel):
+    path: str          # transfer / double / minor / program / bachelor
+    path_label: str    # 轉系 / 雙主修 / 輔系 / 學分學程 / 校學士
+    target: str        # 目標科系或學程名稱
+    current_dept: str = ""
+    passed_courses: List[PassedCourseItem] = Field(default_factory=list)
+
+class ExtractedCourse(BaseModel):
+    code: str = Field(description="課號，若條文未提供則填 '規定科目'")
+    name: str = Field(description="科目名稱")
+    credits: float = Field(description="學分數，若條文未註明則填 0")
+    category: str = Field(description="修別，例如：系訂必修、院共同必修、核心課程")
+    match_status: Literal["matched", "verify", "none"] = Field(
+        description="比對學生已及格課程後的狀態：matched=高度相符且學分足夠可直接抵免；verify=課名相近但屬跨學院、學分不足或僅修單學期，需向系辦確認；none=尚未修習"
+    )
+    matched_course_name: str = Field(
+        default="",
+        description="對應到學生已及格清單中的哪一門課（未匹配則填空字串）"
+    )
+    match_reason: str = Field(
+        default="",
+        description="簡短說明比對依據或抵免提醒（例如：已修「計算機程式設計」(3學分)，課名相近但跨系建議確認是否可抵免）"
+    )
+
+class CoursePlanResponse(BaseModel):
+    has_course_list: bool = Field(description="資料庫條文中是否有列出具體必修科目清單")
+    required_total_credits: float = Field(description="條文規定的總學分數（若無明確數字填 0）")
+    summary: str = Field(description="依據資料庫條文整理的修課與學分規定說明；若查無具體課表請明說")
+    courses: List[ExtractedCourse] = Field(default_factory=list)
+    sources: List[str] = Field(default_factory=list, description="條文中出現的官方來源網址或法規名稱")
+
+
 @app.post("/api/course-plan", response_model=CoursePlanResponse)
 def generate_course_plan(req: CoursePlanRequest):
     if not req.target.strip():
@@ -674,15 +710,32 @@ def generate_course_plan(req: CoursePlanRequest):
             sources=[],
         )
 
-    prompt = f"""
-你是大學「校園規則導航助手」的課表檢索模組。
-請【嚴格依據】下方提供的資料庫條文，整理「{req.target}」在「{req.path_label}」路徑下需要修習的課程與學分規定。
+    passed_lines = (
+        "\n".join([f"- {c.name}（{c.credits} 學分）" for c in req.passed_courses])
+        if req.passed_courses
+        else "（學生尚未輸入或無已及格科目）"
+    )
 
-【嚴格規則】
-1. 只能根據下方資料庫條文回答，絕對不可自行編造或憑空猜測條文裡沒寫的科目。
-2. 若條文中有列出具體科目名稱（如微積分、計算機概論、程式設計等），請逐一填入 courses，並幫每個科目補充 1~3 個常見同義課名（aliases）以便系統自動比對學生歷年成績單。
-3. 若條文只有寫總學分門檻（例如「須修畢專業必修至少 20 學分」），但資料庫未收錄完整科目明細表，請將 has_course_list 設為 false、courses 留空，並在 summary 中誠實說明資料庫目前僅收錄學分門檻規定、尚未收錄完整必修科目明細表。
-4. sources 請列出條文中實際出現的法規名稱或官方網址（https://...）。
+    prompt = f"""
+你是大學「校園規則導航助手」的課表檢索與抵免比對模組。
+請【嚴格依據】下方【資料庫檢索結果】整理「{req.target}」在「{req.path_label}」路徑下的必修科目與學分規定，並逐一比對【學生已及格科目清單】。
+
+【條文萃取規則】
+1. 只能根據【資料庫檢索結果】整理，絕對不可編造條文裡沒寫的科目或學分數。
+2. 若條文只有寫總學分門檻（例如「須修畢專業必修至少 20 學分」），但資料庫未收錄具體科目明細表，請將 has_course_list 設為 false、courses 留空，並在 summary 中誠實說明。
+3. sources 請列出條文中實際出現的法規名稱或官方網址（https://...）。
+
+【AI 課程比對與抵免判斷規則（非常重要）】
+- 學生目前就讀科系：{req.current_dept or '未填寫'}；目標科系／學程：{req.target}。
+- 允許語意與同義課名判斷（例如「程式設計(一)」與「計算機程式設計」、「經濟學原理」與「經濟學」、「初級會計學」與「會計學」可視為相關課程）。
+- **嚴格一對一核銷**：學生已及格清單中的每一門課，**最多只能匹配一門必修課**。例如學生只修過一門「計算機概論」，最多只能對應「計算機概論(一)」，「計算機概論(二)」必須標記為 `"none"`。
+- `match_status` 分類標準：
+  1. `"matched"`：課名語意相符、期別一致、學分數 >= 規定學分，且屬於同學院共同必修（如微積分）或無跨院抵免疑慮。
+  2. `"verify"`：課名相近或可對應，但屬於**跨學院／跨系同名課程**（例如管院修的計算機概論對應資工系必修）、**學分數少於規定**，或學生只修過未分上下學期的單學期課程對應「(一)」。請在 `match_reason` 簡短說明原因（25 字內），提醒學生確認是否可抵免。
+  3. `"none"`：學生清單中沒有對應課程，或該及格課程已被其他必修課配對使用。
+
+【學生已及格科目清單】
+{passed_lines}
 
 【資料庫檢索結果】
 {retrieved_docs}
